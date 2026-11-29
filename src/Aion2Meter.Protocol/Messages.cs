@@ -130,6 +130,9 @@ public sealed record PartyStatusMessage(ulong CharacterId) : PartyMessage(Charac
 /// <summary>01 91 (while the map's boss list is open, about every second): the next spawn of every field boss slot, as epoch milliseconds (0 = no time sent). docs/PROTOCOL.md.</summary>
 public sealed record FieldBossMessage(IReadOnlyList<(ushort Id, long Millis)> Entries) : GameMessage;
 
+/// <summary>07 E3 (every ~10 s while the game runs): the schedule of timed events, each with a time (epoch milliseconds) of its last and of its next start. docs/PROTOCOL.md §3.13.</summary>
+public sealed record EventScheduleMessage(IReadOnlyList<(uint Id, long LastMillis, long NextMillis)> Entries) : GameMessage;
+
 public sealed record RankingEntry(uint Rank, ushort Server, ulong CharacterId, string Name, string Guild, int Race, int Level, int ClassId, ulong Score);
 
 /// <summary>55 8D (list) / 57 8D (personal). Filter 0 = ALL. Deadline = next ranking reset.</summary>
@@ -167,6 +170,7 @@ public static class MessageParser
                 (0x2A, 0x38) => ParseEffectApplied(m),
                 (0x08, 0x92) => ParsePartyJoin(m),
                 (0x01, 0x91) => ParseFieldBoss(m),
+                (0x07, 0xE3) => ParseEventSchedule(m),
                 _ => null,
             };
         }
@@ -197,6 +201,27 @@ public static class MessageParser
             pos += 8 + 1;
         }
         return new FieldBossMessage(entries);
+    }
+
+    /// <summary>
+    /// 07 E3: 00 00, a count, then per entry 01, the event id (u32), 03 00, the last start and the next start (u64 epoch milliseconds each); more bytes follow that are not read.
+    /// Recorded 2026-11-29: 2 entries (ids 1001 and 2001), next start 12-02 22:30 KST, which the player saw as "81 hours 14 minutes left" for the next 아티쟁.
+    /// </summary>
+    private static EventScheduleMessage? ParseEventSchedule(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 5 + 23 || m[2] != 0 || m[3] != 0) return null;
+        int count = m[4];
+        if (count is 0 or > 16) return null;
+        var entries = new List<(uint, long, long)>(count);
+        int pos = 5;
+        for (int i = 0; i < count; i++, pos += 23)
+        {
+            if (pos + 23 > m.Length || m[pos] != 1) break;
+            long last = BinaryPrimitives.ReadInt64LittleEndian(m[(pos + 7)..]), next = BinaryPrimitives.ReadInt64LittleEndian(m[(pos + 15)..]);
+            if (last < 0 || last > 4_102_444_800_000 || next < 0 || next > 4_102_444_800_000) return null;   // not times: this is not the message we know
+            entries.Add((BinaryPrimitives.ReadUInt32LittleEndian(m[(pos + 1)..]), last, next));
+        }
+        return entries.Count == 0 ? null : new EventScheduleMessage(entries);
     }
 
     private static PointMessage? ParsePoint(ReadOnlySpan<byte> m) =>

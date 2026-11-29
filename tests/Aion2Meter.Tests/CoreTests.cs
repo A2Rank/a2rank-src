@@ -1,4 +1,4 @@
-using Aion2Meter.Core;
+﻿using Aion2Meter.Core;
 using Aion2Meter.Protocol;
 
 namespace Aion2Meter.Tests;
@@ -411,6 +411,25 @@ public class RankGoalTests
         restarted.Start(T0.AddMinutes(5));
         restarted.Handle(Msg(new EnterWorldMessage(13313, "아라", 1019, 18_500_000), 301));
         Assert.Equal((GoalState.Needed, 500_001L), (restarted.Goal(true, 100)!.State, restarted.Goal(true, 100)!.Needed));
+    }
+
+    [Fact]
+    public void The_estimated_rank_is_where_my_live_total_would_stand_in_the_list()
+    {
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        s.Handle(Msg(new EnterWorldMessage(13313, "아라", 1019, 19_050_000), 1));
+        s.Handle(Msg(List(0), 2));
+        // rank n has 20,000,000 - 10,000 n: 94 ranks have more than 19,050,000 (n < 95), so I would be 95th
+        var goal = s.Goal(true, 100)!;
+        Assert.Equal((GoalState.Reached, 95, false), (goal.State, goal.EstimatedRank, goal.OutsideList));
+        // more points, a better rank; fewer than the 500th: outside the list, no number
+        s.Handle(Msg(new PointMessage(19_995_000), 10));
+        Assert.Equal(1, s.Goal(true, 100)!.EstimatedRank);   // (rank 1 has 19,990,000)
+        s.Handle(Msg(new PointMessage(14_000_000), 20));
+        var outside = s.Goal(true, 100)!;
+        Assert.Equal((null, true, 500), (outside.EstimatedRank, outside.OutsideList, outside.ListLastRank));
     }
 
     [Fact]

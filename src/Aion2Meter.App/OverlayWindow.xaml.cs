@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -16,6 +16,7 @@ public partial class OverlayWindow : Window
         _controller = controller;
         InitializeComponent();
         SourceInitialized += (_, _) => Native.MakeOverlay(this);
+        EdgeSnap.Attach(this);
     }
 
     /// <summary>Where the pass button is, in the same units as <see cref="Window.Left"/>.</summary>
@@ -78,6 +79,25 @@ public partial class OverlayWindow : Window
     }
 
     /// <param name="statusBrush">Resource key of the status dot color.</param>
+
+    /// <summary>The nearest of 카이라, 아그로, 나흐마 and 아티쟁 (when switched on): its name, the time left and when it is.</summary>
+    private void ShowNextEvent(MeterSession s, DateTimeOffset now)
+    {
+        bool on = _controller.Settings.ShowNextEvent;
+        NextEventPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!on) return;
+        var events = s.UpcomingEvents(now);
+        var at = events[0].At;
+        string name = string.Join(" + ", events.Where(e => e.At == at).Select(e => e.Name));   // (카이라 and 아그로 at 09:00 and 21:00: one line for both)
+        var left = at - now;
+        string span = left.TotalDays >= 1 ? $"{(int)left.TotalDays}일 {left.Hours}시간 {left.Minutes}분" : left.TotalHours >= 1 ? $"{(int)left.TotalHours}시간 {left.Minutes}분" : $"{left.Minutes}분 {left.Seconds}초";
+        var game = at.ToOffset(FieldBosses.GameOffset);
+        string day = game.Date == now.ToOffset(FieldBosses.GameOffset).Date ? "오늘" : $"{game:MM-dd} ({"일월화수목금토"[(int)game.DayOfWeek]})";
+        NextEventText.Text = $"{name} · {span} 후";
+        NextEventText.Foreground = Brush("AccentBrush");
+        NextEventWhen.Text = $"{day} {game:HH:mm}";
+    }
+
     /// <summary>The goal rank lines (settings, "목표 등수"): points left to the goal in ALL and in my class, with the time of the list they are worked out from.</summary>
     private void ShowGoals(MeterSession s)
     {
@@ -91,11 +111,13 @@ public partial class OverlayWindow : Window
         {
             if (goal is null) return null;
             if (goal.AsOf is DateTimeOffset at && (oldest is null || at < oldest)) oldest = at;
+            // my rank by my live total in the list: "예상 112위", or "예상 500위 밖" when I am not above the last of the list
+            string estimate = goal.OutsideList ? $" · 예상 {goal.ListLastRank:N0}위 밖" : goal.EstimatedRank is int est ? $" · 예상 {est:N0}위" : "";
             return goal.State switch
             {
-                GoalState.Needed => ($"{label} {goal.Target:N0}위까지 {goal.Needed:N0}점", "AccentBrush"),
-                GoalState.Reached => ($"{label} {goal.Target:N0}위 달성 · {goal.Needed:N0}점 앞섬", "GainBrush"),
-                GoalState.Beyond => ($"{label} {goal.Target:N0}위: 목록은 {goal.ListLastRank:N0}위까지 ({goal.ListLastRank:N0}위까지 {goal.Needed:N0}점)", "FaintBrush"),
+                GoalState.Needed => ($"{label} {goal.Target:N0}위까지 {goal.Needed:N0}점{estimate}", "AccentBrush"),
+                GoalState.Reached => ($"{label} {goal.Target:N0}위 달성 · {goal.Needed:N0}점 앞섬{estimate}", "GainBrush"),
+                GoalState.Beyond => ($"{label} {goal.Target:N0}위: 목록은 {goal.ListLastRank:N0}위까지 ({goal.ListLastRank:N0}위까지 {goal.Needed:N0}점){estimate}", "FaintBrush"),
                 GoalState.NoClass => ($"{label} {goal.Target:N0}위: 게임 랭킹 창에서 직업 탭을 한 번 열어 주세요", "FaintBrush"),
                 GoalState.NoPoints => ($"{label} {goal.Target:N0}위: 총 포인트 수신 대기", "FaintBrush"),
                 _ => ($"{label} {goal.Target:N0}위: 게임에서 랭킹 창을 열면 표시됩니다", "FaintBrush"),
@@ -157,6 +179,7 @@ public partial class OverlayWindow : Window
             : "총 포인트 수신 대기";
         Status.Text = status;
         ShowGoals(s);
+        ShowNextEvent(s, now);
     }
 
     private Brush Brush(string key) => (Brush)FindResource(key);

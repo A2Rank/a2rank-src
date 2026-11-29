@@ -179,6 +179,12 @@ public sealed class MeterSession
             case PartyMessage m:
                 if ((m is PartyStatusMessage st ? Party.Observe(st, time) : Party.Handle(m, Matcher.SelfName))) Changed?.Invoke();
                 break;
+            case FieldBossMessage m:
+                OnFieldBoss(m, time);
+                break;
+            case EventScheduleMessage m:
+                OnSchedule(m, time);
+                break;
             case RankingMessage m:
                 OnRanking(m, time);
                 break;
@@ -186,6 +192,147 @@ public sealed class MeterSession
                 OnPoint(token, m.Total, time);
                 break;
         }
+    }
+
+    // ---- the 아티쟁 and 나흐마: times from the game's packets (07 E3, 01 91) first, then what a packet of this week teaches, then the week's defaults from the update note;
+    // everything is new each Wednesday 05:00 (the game's update can change the times then)
+
+    private const string ArtifactKey = "artifact-packet", NahmaKey = "nahma-packet", DefaultsKey = "schedule-defaults", SuspectKey = "schedule-suspect";
+
+    /// <summary>The weekdays of the events, the same on every server (the notes: 수/토 and 금/일); only the time of day differs per server group.</summary>
+    private static readonly int[] ArtifactDays = [3, 6], NahmaDays = [5, 0];
+
+    private sealed record Announced(DateTimeOffset At, DateTimeOffset Received);
+    private Announced? _artifact, _nahma;
+
+    /// <summary>The week's default times from the update note (null: none came this week); set with <see cref="SetDefaults"/>.</summary>
+    public ScheduleDefaults? Defaults { get; private set; }
+
+    /// <summary>The game week in which a time from the game did not match the defaults: the defaults are not used any more in it (null: none).</summary>
+    private DateOnly? _suspectWeek;
+
+    /// <summary>Raised when a time or the defaults changed.</summary>
+    public event Action? ScheduleChanged;
+
+    /// <summary>Something worth a line in the log (a time of the game that does not match the defaults).</summary>
+    public event Action<string>? ScheduleNote;
+
+    /// <summary>Where the times in use come from: the game's own packet, the time of day a packet of this week showed (the weekdays are fixed), or the defaults of the update note.</summary>
+    public enum TimeSource { None, Packet, Learned, Default }
+
+    private string? ServerName => Character is { } c && Servers.IsValid(c.Server) ? Servers.Label(c.Server) : null;
+
+    private (DateTimeOffset? At, TimeSource Source) Resolve(Announced? told, int[] days, Func<ServerRules, WeeklyRule> rule, DateTimeOffset now)
+    {
+        var week = Weekly.WeekOf(now);
+        var nextWeek = week.AddDays(7);
+        if (told is not null && told.Received >= Weekly.Start(now))
+        {
+            // what the game told this week, as long as it is still ahead (the game's own time is the truth; a week old one is not used any more)
+            if (told.At > now) return (told.At, TimeSource.Packet);
+            // it has passed: the same time of day on the weekdays of the event, but only up to the next Wednesday 05:00 (the update after it can change the times)
+            var game = told.At.ToOffset(FieldBosses.GameOffset);
+            if (days.Contains((int)game.DayOfWeek))
+            {
+                var next = new WeeklyRule(days, game.TimeOfDay).Next(now);
+                if (Weekly.WeekOf(next) == week) return (next, TimeSource.Learned);
+            }
+        }
+        // else the week's default for my server (not in a week where the game did not agree with it): the next start by its weekdays and time
+        if (Defaults is { } d && _suspectWeek != week && d.UsableIn(week) && d.Of(ServerName) is { } rules)
+        {
+            var next = rule(rules).Next(now);
+            // an occurrence in the next game week counts only when the table is still certain to be in force then
+            if (Weekly.WeekOf(next) == week || (_suspectWeek != nextWeek && d.UsableIn(nextWeek))) return (next, TimeSource.Default);
+        }
+        return (null, TimeSource.None);
+    }
+
+    /// <summary>The next start of the 아티팩트 점령전 / of 수호신장 나흐마 and where the time comes from; null when neither the game nor the note told it this week.</summary>
+    public (DateTimeOffset? At, TimeSource Source) NextArtifact(DateTimeOffset now) => Resolve(_artifact, ArtifactDays, r => r.Artifact, now);
+
+    public (DateTimeOffset? At, TimeSource Source) NextNahma(DateTimeOffset now) => Resolve(_nahma, NahmaDays, r => r.Nahma, now);
+
+    /// <summary>The events that come next with their times, nearest first: 감시자 카이라, 정령왕 아그로 (fixed hours), 수호신장 나흐마 and 아티쟁 (when known).</summary>
+    public List<(string Name, DateTimeOffset At)> UpcomingEvents(DateTimeOffset now)
+    {
+        var list = new List<(string, DateTimeOffset)> { ("감시자 카이라", FieldBosses.NextKaira(now)), ("정령왕 아그로", FieldBosses.NextAgro(now)) };
+        if (NextNahma(now).At is { } nahma) list.Add((BossAlert.NahmaName, nahma));
+        if (NextArtifact(now).At is { } artifact) list.Add((BossAlert.ArtifactName, artifact));
+        return [.. list.OrderBy(x => x.Item2)];
+    }
+
+    private void OnSchedule(EventScheduleMessage m, DateTimeOffset time)
+    {
+        // two entries: the 아티팩트 점령전 of the two maps, at the same time
+        long next = m.Entries.Where(e => e.NextMillis > 0).Select(e => e.NextMillis).DefaultIfEmpty().Min();
+        if (next > 0) Remember(ref _artifact, ArtifactKey, DateTimeOffset.FromUnixTimeMilliseconds(next), time, r => r.Artifact, "아티쟁");
+    }
+
+    private void OnFieldBoss(FieldBossMessage m, DateTimeOffset now)
+    {
+        // slots 0FD3..0FD8 (0FD1 is 정령왕 아그로 and 0FD2 감시자 카이라, fixed hours; 집행자 is gone from the game): 나흐마 stands on two maps, five of them in all, one slot each, with the same time
+        var times = m.Entries.Where(e => e.Id is >= 0x0FD3 and <= 0x0FD8 && e.Millis > 0).Select(e => DateTimeOffset.FromUnixTimeMilliseconds(e.Millis)).Where(t => t > now).ToList();
+        if (times.Count > 0) Remember(ref _nahma, NahmaKey, times.Min(), now, r => r.Nahma, "나흐마");
+    }
+
+    private void Remember(ref Announced? slot, string key, DateTimeOffset at, DateTimeOffset received, Func<ServerRules, WeeklyRule> rule, string name)
+    {
+        CheckAgainstDefaults(at, received, rule, name);
+        if (slot is { } old && old.At == at && old.Received >= Weekly.Start(received)) return;   // (the same time again: it was told this week already)
+        slot = new Announced(at, received);
+        _store.Set(key, $"{at.ToUnixTimeMilliseconds()}|{received.ToUnixTimeMilliseconds()}");
+        ScheduleChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
+    /// <summary>A time of the game that is not what the defaults say for my server (another weekday or time of day): the defaults, or the rhythm they rest on, do not hold this week, so they are not used in this game week.</summary>
+    private void CheckAgainstDefaults(DateTimeOffset at, DateTimeOffset received, Func<ServerRules, WeeklyRule> rule, string name)
+    {
+        var week = Weekly.WeekOf(received);
+        if (_suspectWeek == week || Defaults is not { } d || !d.UsableIn(week) || d.Of(ServerName) is not { } rules) return;
+        var expected = rule(rules);
+        var game = at.ToOffset(FieldBosses.GameOffset);
+        if (expected.Days.Contains((int)game.DayOfWeek) && game.TimeOfDay == expected.Time) return;
+        _suspectWeek = week;
+        _store.Set(SuspectKey, week.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        ScheduleNote?.Invoke($"{name}: the game says {game:MM-dd HH:mm}, the table for {ServerName} says {string.Join("/", expected.Days)} {expected.Time:hh\\:mm}: the table is not used in the week of {week:yyyy-MM-dd}");
+        ScheduleChanged?.Invoke();
+    }
+
+    /// <summary>The defaults of the week from the server (the JSON of <see cref="ScheduleDefaults"/>); false when it is not usable. Kept in the database.</summary>
+    public bool SetDefaults(string? json)
+    {
+        if (ScheduleDefaults.Parse(json) is not { } parsed) return false;
+        Defaults = parsed;
+        _store.Set(DefaultsKey, json!);
+        ScheduleChanged?.Invoke();
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Consent withdrawn: the defaults that came from the server are forgotten (the times the game told stay).</summary>
+    public void ClearDefaults()
+    {
+        Defaults = null;
+        _store.Set(DefaultsKey, "");
+        ScheduleChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
+    /// <summary>The times the packets told and the defaults, from the database (after a restart).</summary>
+    public void LoadSchedule(DateTimeOffset now)
+    {
+        static Announced? Read(string? text)
+        {
+            var parts = text?.Split('|');
+            return parts is { Length: 2 } && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out long at) && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out long rec)
+                ? new Announced(DateTimeOffset.FromUnixTimeMilliseconds(at), DateTimeOffset.FromUnixTimeMilliseconds(rec)) : null;
+        }
+        _artifact = Read(_store.Get(ArtifactKey));
+        _nahma = Read(_store.Get(NahmaKey));
+        Defaults = ScheduleDefaults.Parse(_store.Get(DefaultsKey));
+        _suspectWeek = DateOnly.TryParseExact(_store.Get(SuspectKey), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var suspect) ? suspect : null;
     }
 
     /// <summary>Login, character change or zone move told us who is playing.</summary>

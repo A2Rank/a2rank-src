@@ -33,6 +33,7 @@ public partial class KillListWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => Native.MakeOverlay(this);
+        EdgeSnap.Attach(this);
     }
 
     /// <summary>The user dragged the window to a place of its own.</summary>

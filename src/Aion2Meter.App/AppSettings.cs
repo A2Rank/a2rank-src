@@ -33,6 +33,14 @@ public sealed class AppSettings
     public int BossVolume { get; set; } = 70;
     /// <summary>Minutes before a spawn to alert at (any of 10, 5, 1).</summary>
     public int[] BossMinutes { get; set; } = [10, 5];
+    /// <summary>The nearest of 카이라, 아그로, 나흐마 and 아티쟁 shown in the main window (off by default); the 아티쟁 alert at these minutes before (any of 10, 5, 1; 0 = at the start).</summary>
+    /// <summary>Consent: ask the A2Rank server for the default times of the week (아티쟁, 나흐마 per game server, from the update note). Nothing about the user is sent; off by default, the times then come from the game's packets only.</summary>
+    public bool ScheduleConsent { get; set; }
+    public bool ShowNextEvent { get; set; }
+    public bool ArtifactAlert { get; set; }
+    public int[] ArtifactMinutes { get; set; } = [10];
+    /// <summary>수호신장 나흐마 joins the field boss alerts (same minutes, sound and volume; its time comes from the game's boss list).</summary>
+    public bool BossNahma { get; set; } = true;
     /// <summary>Look for a new version at start and every 6 hours and download it in the background.</summary>
     public bool AutoUpdate { get; set; } = true;
     /// <summary>The version whose changes were last shown; a different running version means the app was just updated.</summary>
@@ -40,6 +48,8 @@ public sealed class AppSettings
     public bool ShowKillList { get; set; } = true;
     /// <summary>The overlay, the kill list, the live fight window and the detail windows stay above all other windows (off: they are ordinary windows that other windows, also the game, can cover).</summary>
     public bool AlwaysOnTop { get; set; } = true;
+    /// <summary>A window that is dragged close to a screen edge sticks to it.</summary>
+    public bool SnapToEdges { get; set; }
     /// <summary>The meter windows show only while the game window (or one of the app's own) is the one in front; they hide while another program is.</summary>
     public bool OnlyWithGame { get; set; }
     /// <summary>Light mode (the default; off = "성능 모드" in the settings): the app yields to the game (lower priority), redraws its windows less often, lists at most 5 in the live fight window (packet recording is its own setting). Off: as it was.</summary>
@@ -54,6 +64,10 @@ public sealed class AppSettings
     public double? CharInfoTop { get; set; }
     public double? CharInfoWidth { get; set; }
     public double? CharInfoHeight { get; set; }
+    /// <summary>The click-through mode of the windows (마우스 통과) stays as it was when the app is started again.</summary>
+    public bool Passthrough { get; set; }
+    /// <summary>The click-through mode applies to the main window only: the kill list and the live fight window stay clickable (and scrollable).</summary>
+    public bool PassthroughMainOnly { get; set; }
     public bool Hotkeys { get; set; } = true;
     /// <summary>Shortcut per action name ("Ctrl+Alt+P"); "" turns one off. Missing actions use their default.</summary>
     public Dictionary<string, string> HotkeyBindings { get; set; } = [];
@@ -170,4 +184,5 @@ public static class Log
 public static class WindowPrefs
 {
     public static bool AlwaysOnTop { get; set; } = true;
+    public static bool SnapToEdges { get; set; }
 }

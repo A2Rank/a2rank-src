@@ -15,6 +15,25 @@ public static class FieldBosses
     /// <summary>The next 정령왕 아그로 after <paramref name="now"/>: 09 or 21 o'clock game time (it used to be 12 hours after it was taken).</summary>
     public static DateTimeOffset NextAgro(DateTimeOffset now) => NextAt(AgroHours, now);
 
+    /// <summary>The last 감시자 카이라 spawn at or before <paramref name="now"/> (for the alert at the spawn time itself, which comes just after it).</summary>
+    public static DateTimeOffset PreviousKaira(DateTimeOffset now) => PreviousAt(KairaHours, now);
+
+    /// <summary>The last 정령왕 아그로 spawn at or before <paramref name="now"/>.</summary>
+    public static DateTimeOffset PreviousAgro(DateTimeOffset now) => PreviousAt(AgroHours, now);
+
+    private static DateTimeOffset PreviousAt(int[] hours, DateTimeOffset now)
+    {
+        var game = now.ToOffset(GameOffset);
+        DateTimeOffset? best = null;
+        foreach (int day in new[] { -1, 0 })
+            foreach (int hour in hours)
+            {
+                var at = new DateTimeOffset(game.Year, game.Month, game.Day, hour, 0, 0, GameOffset).AddDays(day);
+                if (at <= now && (best is null || at > best)) best = at;
+            }
+        return best!.Value;
+    }
+
     private static DateTimeOffset NextAt(int[] hours, DateTimeOffset now)
     {
         var game = now.ToOffset(GameOffset);
@@ -30,16 +49,23 @@ public static class FieldBosses
 /// <summary>One alert: the boss, the spawn it is about, and how many minutes are left.</summary>
 public sealed record BossAlert(string Boss, DateTimeOffset Spawn, int MinutesBefore)
 {
-    public string Text => $"{Boss} {MinutesBefore}분 전 ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})";
+    /// <summary>The name the 아티쟁 goes under in alerts (it has no boss, so its time says "시작" instead of "등장").</summary>
+    public const string ArtifactName = "아티쟁";
+    public const string NahmaName = "나흐마";
+
+    public string Text => MinutesBefore == 0 ? $"{Boss} {(Boss == ArtifactName ? "시작" : "등장")} ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})" : $"{Boss} {MinutesBefore}분 전 ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})";
 }
 
-/// <summary>Tells when a boss alert is due: at each chosen number of minutes (10, 5, 1) before a spawn, each once per spawn (an app started inside the window gets only the latest one).</summary>
+/// <summary>Tells when a boss alert is due: at each chosen number of minutes (10, 5, 1) before a spawn, and at the spawn time itself (0), each once per spawn (an app started inside the window gets only the latest one).</summary>
 public sealed class BossAlerts
 {
     /// <summary>What the user can pick: minutes before a spawn.</summary>
-    public static readonly int[] Choices = [10, 5, 1];
+    public static readonly int[] Choices = [10, 5, 1, 0];   // 0: at the spawn time itself
 
     public static readonly int[] Default = [10, 5];
+
+    /// <summary>How late after a spawn its "등장" alert may still come (the app asks once a second).</summary>
+    private static readonly TimeSpan SpawnGrace = TimeSpan.FromSeconds(30);
 
     private readonly HashSet<(string Boss, long Spawn, int Minutes)> _fired = [];
 
@@ -50,9 +76,15 @@ public sealed class BossAlerts
         var due = new List<BossAlert>();
         foreach (var (boss, spawn) in spawns)
         {
-            if (spawn is not { } at || at <= now) continue;
+            if (spawn is not { } at) continue;
+            if (at <= now)
+            {
+                // the spawn time itself: a spawn that has just passed (within 30 s) is told once
+                if (chosen.Contains(0) && now - at <= SpawnGrace && _fired.Add((boss, at.ToUnixTimeSeconds(), 0))) due.Add(new BossAlert(boss, at, 0));
+                continue;
+            }
             int pending = -1;
-            foreach (int minutes in chosen)
+            foreach (int minutes in chosen.Where(m => m > 0))
             {
                 if (now < at - TimeSpan.FromMinutes(minutes)) continue;
                 if (_fired.Add((boss, at.ToUnixTimeSeconds(), minutes))) pending = minutes;   // the later threshold replaces the earlier one

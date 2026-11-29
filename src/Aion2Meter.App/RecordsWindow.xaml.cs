@@ -428,7 +428,26 @@ public partial class RecordsWindow : Window
             Foreground = color, Margin = new Thickness(0, 0, 0, 4),
         });
         if (items.Count == 0) panel.Children.Add(Note(empty, top: 0));
-        foreach (var k in items) panel.Children.Add(KillLine(k, color));
+        // Thousands of lines at once froze the window (each line is a control that WPF lays out): the newest page is shown, older ones are added on request.
+        const int Page = 150;
+        int start = Math.Max(0, items.Count - Page);
+        var lines = new StackPanel();
+        for (int i = start; i < items.Count; i++) lines.Children.Add(KillLine(items[i], color));
+        if (start > 0)
+        {
+            var more = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 4) };
+            void Label() => more.Content = $"이전 {start}건 더 보기";
+            Label();
+            more.Click += (_, _) =>
+            {
+                int from = Math.Max(0, start - Page);
+                for (int i = from; i < start; i++) lines.Children.Insert(i - from, KillLine(items[i], color));
+                start = from;
+                if (start == 0) more.Visibility = Visibility.Collapsed; else Label();
+            };
+            panel.Children.Add(more);
+        }
+        panel.Children.Add(lines);
         return panel;
     }
 

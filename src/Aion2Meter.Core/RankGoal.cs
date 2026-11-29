@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace Aion2Meter.Core;
 
@@ -50,7 +50,8 @@ public enum GoalState
 
 /// <param name="Needed">Points to pass the one at the goal rank (Needed), or by how many points I am ahead of them (Reached); for Beyond the points to the last rank the list holds.</param>
 /// <param name="ScoreAtTarget">The score of the goal rank in the list (Beyond: of the last rank of the list).</param>
-public sealed record RankGoal(int Target, GoalState State, long? ScoreAtTarget, long? Needed, int ListLastRank, DateTimeOffset? AsOf);
+/// <param name="EstimatedRank">The rank my live total would have in the list (1 + the entries with a higher score); null when it cannot be told. <paramref name="OutsideList"/>: my total is not above the last score of the list (the game sends only the top 500), the rank is beyond <see cref="ListLastRank"/>.</param>
+public sealed record RankGoal(int Target, GoalState State, long? ScoreAtTarget, long? Needed, int ListLastRank, DateTimeOffset? AsOf, int? EstimatedRank = null, bool OutsideList = false);
 
 public static class RankGoals
 {
@@ -62,6 +63,15 @@ public static class RankGoals
     {
         if (list is null || list.Count == 0) return new RankGoal(target, GoalState.NoList, null, null, 0, null);
         if (myTotal is not ulong mine) return new RankGoal(target, GoalState.NoPoints, null, null, list.LastRank, list.AsOf);
+        var goal = EvaluateGoal(list, mine, myRank, target);
+        // where my live total would stand in the list (the scores of the list are those of the last hourly reset, mine is live)
+        long total = (long)mine;
+        bool outside = list.ScoreByRank.TryGetValue(list.LastRank, out long lastScore) && total <= lastScore;
+        return goal with { EstimatedRank = outside ? null : 1 + list.ScoreByRank.Count(x => x.Value > total), OutsideList = outside };
+    }
+
+    private static RankGoal EvaluateGoal(RankList list, ulong mine, int? myRank, int target)
+    {
         if (!list.ScoreByRank.TryGetValue(target, out long score))
         {
             if (target > list.LastRank && list.ScoreByRank.TryGetValue(list.LastRank, out long last))

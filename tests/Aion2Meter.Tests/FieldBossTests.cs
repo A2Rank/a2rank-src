@@ -67,6 +67,31 @@ public class FieldBossTests
     }
 
     [Fact]
+    public void An_alert_at_the_spawn_time_comes_once_just_after_it()
+    {
+        var alerts = new BossAlerts();
+        var spawn = Game(10, 14, 13, 0);
+        var chosen = new[] { 0 };
+        List<BossAlert> Poll(DateTimeOffset now) => alerts.Poll([("감시자 카이라", spawn.AddHours(4)), ("감시자 카이라", spawn)], now, chosen);
+
+        Assert.Empty(Poll(spawn.AddSeconds(-1)));
+        var at = Assert.Single(Poll(spawn.AddSeconds(1)));
+        Assert.Equal((0, "감시자 카이라 등장 (13:00)"), (at.MinutesBefore, at.Text));
+        Assert.Empty(Poll(spawn.AddSeconds(2)));                    // once
+        Assert.Empty(new BossAlerts().Poll([("감시자 카이라", spawn)], spawn.AddMinutes(5), chosen));   // an app started long after it says nothing
+        Assert.Empty(new BossAlerts().Poll([("감시자 카이라", spawn)], spawn.AddSeconds(1), BossAlerts.Default));   // not chosen: nothing
+    }
+
+    [Fact]
+    public void The_spawn_that_just_passed_is_found()
+    {
+        Assert.Equal(Game(10, 14, 13, 0), FieldBosses.PreviousKaira(Game(10, 14, 13, 0)));
+        Assert.Equal(Game(10, 14, 13, 0), FieldBosses.PreviousKaira(Game(10, 14, 14, 30)));
+        Assert.Equal(Game(10, 13, 21, 0), FieldBosses.PreviousKaira(Game(10, 14, 0, 30)));
+        Assert.Equal(Game(10, 13, 21, 0), FieldBosses.PreviousAgro(Game(10, 14, 8, 59)));
+    }
+
+    [Fact]
     public void Alerts_fire_ten_and_five_minutes_before_each_once()
     {
         var alerts = new BossAlerts();
@@ -175,5 +200,278 @@ public class RisingToneTests
         Assert.True(Peak(AlertTone.BuildRising(100)) > Peak(AlertTone.BuildRising(40)));
         Assert.Equal(0, Peak(AlertTone.BuildRising(0)));
         Assert.True(Peak(AlertTone.BuildRising(100)) < short.MaxValue);
+    }
+}
+
+/// <summary>The times of the 아티쟁 and 나흐마: from the game's packets (07 E3, 01 91) first, else the defaults of the week from the update note; all new each Wednesday 05:00.</summary>
+public class EventScheduleTests
+{
+    // the first bytes of the 07 E3 message seen at 12:59:40 on 2026-11-29: two entries (ids 1001 and 2001), last start 11-28 22:43:14 / 22:49:15 KST, next start 12-02 22:30:00 KST
+    private static readonly byte[] Real = Convert.FromHexString("07e300000201e90300000300504d6522a2010000c09ff236a201000001d1070000030078cf6a22a2010000c09ff236a2010000");
+    private static readonly TimeSpan Kst = TimeSpan.FromHours(9);
+    private static readonly StreamToken Token = new(new FlowKey("10.0.0.1", 13328, "192.168.0.2", 50001), 0);
+    private static DateTimeOffset At(int month, int day, int hour, int minute, int second = 0) => new(2026, month, day, hour, minute, second, Kst);
+    private static MessageEvent Msg(GameMessage m, DateTimeOffset time) => new(Token, time, m);
+
+    private const string Defaults = """
+        {"v":1,"week":"2026-11-25","table_week":"2026-11-25","servers":{"이슈타르":{"a":{"d":[3,6],"t":"22:30"},"n":{"d":[5,0],"t":"22:30"}},"시엘":{"a":{"d":[3,6],"t":"22:00"},"n":{"d":[5,0],"t":"22:00"}}}}
+        """;
+
+    private static MeterSession Session(MeterStore store, DateTimeOffset now, int server = 1019)
+    {
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, now);
+        s.Handle(Msg(new EnterWorldMessage(13313, "아라", (ushort)server, 18_500_000), now));
+        return s;
+    }
+
+    [Fact]
+    public void The_schedule_message_gives_the_next_start_of_each_event()
+    {
+        var m = Assert.IsType<EventScheduleMessage>(MessageParser.Parse(Real));
+        Assert.Equal([1001u, 2001u], m.Entries.Select(e => e.Id));
+        Assert.All(m.Entries, e => Assert.Equal(At(12, 2, 22, 30), DateTimeOffset.FromUnixTimeMilliseconds(e.NextMillis)));
+        Assert.Equal(At(11, 28, 22, 43, 14), DateTimeOffset.FromUnixTimeMilliseconds(m.Entries[0].LastMillis));
+    }
+
+    [Fact]
+    public void A_time_from_the_game_is_used_and_kept_after_a_restart()
+    {
+        using var store = new MeterStore(":memory:");
+        var t = At(11, 29, 13, 0);
+        var s = Session(store, t);
+        Assert.Null(s.NextArtifact(t).At);
+        s.Handle(Msg((GameMessage)MessageParser.Parse(Real)!, t));
+        Assert.Equal((At(12, 2, 22, 30), MeterSession.TimeSource.Packet), s.NextArtifact(t.AddMinutes(1)));
+        var again = Session(store, t.AddMinutes(5));
+        again.LoadSchedule(t.AddMinutes(5));
+        Assert.Equal(At(12, 2, 22, 30), again.NextArtifact(t.AddMinutes(6)).At);
+    }
+
+    [Fact]
+    public void The_next_nahma_is_the_earliest_time_ahead_in_its_slots_and_not_the_agro_slot()
+    {
+        using var store = new MeterStore(":memory:");
+        var t = At(11, 29, 13, 0);
+        var s = Session(store, t);
+        long evening = At(11, 29, 22, 30).ToUnixTimeMilliseconds(), agro = At(11, 29, 21, 0).ToUnixTimeMilliseconds();
+        s.Handle(Msg(new FieldBossMessage([(0x0FD6, evening), (0x0FD5, evening), (0x0FD1, agro), (0x0FD2, 0), (0x0FD3, 0), (0x0FD4, evening)]), t));
+        Assert.Equal(At(11, 29, 22, 30), s.NextNahma(t).At);
+        // a list with no time (the boss is up): what was told stays until it is past
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, 0)]), t.AddSeconds(10)));
+        Assert.Equal(At(11, 29, 22, 30), s.NextNahma(t.AddSeconds(11)).At);
+    }
+
+    [Fact]
+    public void Without_a_packet_the_default_of_my_server_gives_the_next_start_by_weekday_and_time()
+    {
+        using var store = new MeterStore(":memory:");
+        var thursday = At(11, 26, 10, 0);
+        var s = Session(store, thursday);   // server 1019 = 이슈타르
+        Assert.Equal((null, MeterSession.TimeSource.None), s.NextNahma(thursday));
+        Assert.True(s.SetDefaults(Defaults));
+        Assert.Equal((At(11, 27, 22, 30), MeterSession.TimeSource.Default), s.NextNahma(thursday));    // Friday
+        Assert.Equal((At(11, 28, 22, 30), MeterSession.TimeSource.Default), s.NextArtifact(thursday)); // Saturday
+        Assert.Equal(At(11, 29, 22, 30), s.NextNahma(At(11, 27, 23, 0)).At);                           // Friday is over: Sunday
+        var other = Session(store, thursday, server: 1001);   // 시엘: 22:00
+        other.LoadSchedule(thursday);
+        Assert.Equal(At(11, 27, 22, 0), other.NextNahma(thursday).At);
+    }
+
+    [Fact]
+    public void A_time_from_the_game_wins_over_the_default_and_is_forgotten_on_wednesday_morning()
+    {
+        using var store = new MeterStore(":memory:");
+        var thursday = At(11, 26, 10, 0);
+        var s = Session(store, thursday);
+        s.SetDefaults(Defaults);
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, At(11, 27, 22, 30).ToUnixTimeMilliseconds())]), thursday));   // the game says Friday 22:30, as the note does
+        Assert.Equal((At(11, 27, 22, 30), MeterSession.TimeSource.Packet), s.NextNahma(thursday));
+        // Wednesday 12-02 05:00: a new game week. What the game told in the old one is not used any more; the table (7 days old: no rematch can have come yet) still gives the times
+        Assert.Equal((At(12, 4, 22, 30), MeterSession.TimeSource.Default), s.NextNahma(At(12, 2, 5, 0)));
+        Assert.Equal((At(12, 2, 22, 30), MeterSession.TimeSource.Default), s.NextArtifact(At(12, 2, 5, 0)));
+        // two weeks on without the note of the week read, the table is not certain any more: nothing
+        Assert.Equal((null, MeterSession.TimeSource.None), s.NextNahma(At(12, 9, 5, 0)));
+        // the table of the new week (23:00), then a packet of the new week: they agree, the packet is the time
+        Assert.True(s.SetDefaults(Defaults.Replace("2026-11-25", "2026-12-02").Replace("\"t\":\"22:30\"", "\"t\":\"23:00\"")));
+        Assert.Equal(At(12, 4, 23, 0), s.NextNahma(At(12, 2, 6, 0)).At);
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, At(12, 4, 23, 0).ToUnixTimeMilliseconds())]), At(12, 2, 6, 5)));
+        Assert.Equal((At(12, 4, 23, 0), MeterSession.TimeSource.Packet), s.NextNahma(At(12, 2, 6, 10)));
+    }
+
+    [Fact]
+    public void A_time_of_the_game_that_does_not_match_the_table_switches_the_table_off_for_that_week()
+    {
+        using var store = new MeterStore(":memory:");
+        var thursday = At(11, 26, 10, 0);
+        var s = Session(store, thursday);
+        var notes = new List<string>();
+        s.ScheduleNote += notes.Add;
+        s.SetDefaults(Defaults);
+        Assert.Equal(At(11, 28, 22, 30), s.NextArtifact(thursday).At);                      // from the table
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, At(11, 27, 23, 0).ToUnixTimeMilliseconds())]), thursday));   // the game says Friday 23:00, the table 22:30
+        Assert.Single(notes);
+        Assert.Equal((At(11, 27, 23, 0), MeterSession.TimeSource.Packet), s.NextNahma(thursday));
+        Assert.Equal((null, MeterSession.TimeSource.None), s.NextArtifact(thursday));       // the other event too: the table is not trusted this week
+        var again = Session(store, thursday.AddMinutes(1));
+        again.LoadSchedule(thursday.AddMinutes(1));
+        Assert.Equal(MeterSession.TimeSource.None, again.NextArtifact(thursday.AddMinutes(2)).Source);   // (kept after a restart)
+        // the next game week the table is used again (it is young and no rematch can have come)
+        Assert.Equal(At(12, 2, 22, 30), s.NextArtifact(At(12, 2, 6, 0)).At);
+    }
+
+    [Fact]
+    public void A_time_the_game_told_gives_the_next_ones_of_the_week_but_not_across_the_wednesday_update()
+    {
+        using var store = new MeterStore(":memory:");
+        var friday = At(11, 27, 12, 0);
+        var s = Session(store, friday);   // no table at all (no consent)
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, At(11, 27, 22, 30).ToUnixTimeMilliseconds())]), friday));
+        Assert.Equal((At(11, 27, 22, 30), MeterSession.TimeSource.Packet), s.NextNahma(friday));
+        // Friday 22:30 has passed: Sunday 22:30, the same time of day (the weekdays of the event are fixed)
+        Assert.Equal((At(11, 29, 22, 30), MeterSession.TimeSource.Learned), s.NextNahma(At(11, 27, 23, 0)));
+        // Sunday 22:30 has passed: the next Friday is after the Wednesday update, which can change the times: not known
+        Assert.Equal((null, MeterSession.TimeSource.None), s.NextNahma(At(11, 29, 23, 0)));
+        // a time on a weekday the event does not have teaches nothing
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, At(11, 30, 22, 30).ToUnixTimeMilliseconds())]), At(11, 29, 23, 5)));   // a Monday
+        Assert.Equal((null, MeterSession.TimeSource.None), s.NextNahma(At(12, 1, 0, 0)));
+    }
+
+    [Fact]
+    public void The_nearest_of_the_four_events_comes_first()
+    {
+        using var store = new MeterStore(":memory:");
+        var t = At(11, 29, 13, 5);
+        var s = Session(store, t);
+        s.Handle(Msg(new FieldBossMessage([(0x0FD4, At(11, 29, 22, 30).ToUnixTimeMilliseconds())]), t));
+        s.Handle(Msg((GameMessage)MessageParser.Parse(Real)!, t));
+        var list = s.UpcomingEvents(t);
+        Assert.Equal(["감시자 카이라", "나흐마", "아티쟁", "정령왕 아그로"], list.Select(x => x.Name).Order());
+        Assert.Equal(At(11, 29, 21, 0), list[0].At);   // the next one of Kaira or Agro at 21:00 (Kaira's 13:00 just passed)
+        Assert.Equal("아티쟁", list[^1].Name);
+        Assert.Equal(list.OrderBy(x => x.At).ToList(), list);
+    }
+
+    [Fact]
+    public void A_defaults_file_that_is_not_what_is_expected_is_refused()
+    {
+        Assert.Null(ScheduleDefaults.Parse(null));
+        Assert.Null(ScheduleDefaults.Parse("{}"));
+        Assert.Null(ScheduleDefaults.Parse("""{"v":1,"week":"2026-11-25","servers":{"시엘":{"a":{"d":[3],"t":"03:00"},"n":{"d":[5],"t":"22:00"}}}}"""));   // 03:00 is not an evening
+        Assert.Null(ScheduleDefaults.Parse("""{"v":1,"week":"2026-11-25","servers":{"시엘":{"a":{"d":[],"t":"22:00"},"n":{"d":[5],"t":"22:00"}}}}"""));         // no weekday
+        Assert.NotNull(ScheduleDefaults.Parse(Defaults));
+    }
+
+    [Fact]
+    public void The_week_starts_on_wednesday_at_five()
+    {
+        Assert.Equal(At(11, 25, 5, 0), Weekly.Start(At(11, 25, 5, 0)));
+        Assert.Equal(At(11, 18, 5, 0), Weekly.Start(At(11, 25, 4, 59)));
+        Assert.Equal(At(11, 25, 5, 0), Weekly.Start(At(11, 29, 13, 0)));
+        Assert.Equal(new DateOnly(2026, 11, 25), Weekly.WeekOf(At(12, 2, 4, 30)));
+        Assert.Equal(new DateOnly(2026, 12, 2), Weekly.WeekOf(At(12, 2, 5, 0)));
+    }
+
+    [Fact]
+    public void The_artifact_alert_says_start_not_spawn()
+    {
+        var alerts = new BossAlerts();
+        var start = At(12, 2, 22, 30);
+        Assert.Equal("아티쟁 10분 전 (22:30)", Assert.Single(alerts.Poll([(BossAlert.ArtifactName, start)], start.AddMinutes(-10), [10, 0])).Text);
+        Assert.Equal("아티쟁 시작 (22:30)", Assert.Single(alerts.Poll([(BossAlert.ArtifactName, start)], start.AddSeconds(2), [10, 0])).Text);
+    }
+}
+
+public class ScheduleConsentTests
+{
+    [Fact]
+    public void Withdrawing_the_consent_forgets_the_defaults_but_not_what_the_game_told()
+    {
+        using var store = new MeterStore(":memory:");
+        var thursday = new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.FromHours(9));
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, thursday);
+        s.Handle(new MessageEvent(new StreamToken(new FlowKey("10.0.0.1", 13328, "192.168.0.2", 50001), 0), thursday, new EnterWorldMessage(13313, "아라", 1019, 18_500_000)));
+        s.SetDefaults("""{"v":1,"week":"2026-11-25","servers":{"이슈타르":{"a":{"d":[3,6],"t":"22:30"},"n":{"d":[5,0],"t":"22:30"}}}}""");
+        Assert.NotNull(s.NextNahma(thursday).At);
+        s.ClearDefaults();
+        Assert.Null(s.NextNahma(thursday).At);
+        var again = new MeterSession(store, ResetMode.OnTheHour, 3, thursday);
+        again.LoadSchedule(thursday);
+        Assert.Null(again.Defaults);
+    }
+}
+
+public class UpcomingEventsTests
+{
+    [Fact]
+    public void Kaira_and_agro_at_the_same_hour_are_both_first_with_the_same_time()
+    {
+        using var store = new MeterStore(":memory:");
+        var now = new DateTimeOffset(2026, 11, 29, 13, 5, 0, TimeSpan.FromHours(9));
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, now);
+        var first = s.UpcomingEvents(now).TakeWhile(e => e.At == s.UpcomingEvents(now)[0].At).Select(e => e.Name).Order().ToList();
+        Assert.Equal(["감시자 카이라", "정령왕 아그로"], first);   // 21:00 for both
+    }
+}
+
+public class ReadDaysTests
+{
+    private static readonly TimeSpan Kst = TimeSpan.FromHours(9);
+    private static DateTimeOffset At(int month, int day, int hour, int minute) => new(2026, month, day, hour, minute, 0, Kst);
+
+    [Fact]
+    public void The_last_read_is_the_last_five_in_the_morning()
+    {
+        Assert.Equal(At(12, 2, 5, 0), Weekly.LastRead(At(12, 2, 5, 0)));
+        Assert.Equal(At(12, 1, 5, 0), Weekly.LastRead(At(12, 2, 4, 59)));
+        Assert.Equal(At(12, 4, 5, 0), Weekly.LastRead(At(12, 4, 23, 0)));
+    }
+
+    [Fact]
+    public void The_defaults_file_tells_when_the_server_last_looked()
+    {
+        var d = ScheduleDefaults.Parse("""{"v":1,"week":"2026-12-02","table_week":"2026-11-25","checked":"2026-12-04T20:10:00Z","servers":{"시엘":{"a":{"d":[3,6],"t":"22:00"},"n":{"d":[5,0],"t":"22:00"}}}}""");
+        Assert.NotNull(d);
+        Assert.Equal(new DateOnly(2026, 12, 2), d!.Week);
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 20, 10, 0, TimeSpan.Zero), d.Checked);
+    }
+}
+
+public class RematchRhythmTests
+{
+    private const string Json = """{"v":1,"week":"WEEK","table_week":"2026-11-25","checked":"2026-12-01T20:10:00Z","servers":{"시엘":{"a":{"d":[3,6],"t":"22:00"},"n":{"d":[5,0],"t":"22:00"}}}}""";
+
+    private static ScheduleDefaults File(string week) => ScheduleDefaults.Parse(Json.Replace("WEEK", week))!;
+
+    [Theory]
+    [InlineData("2026-11-25", "2026-11-25", true)]    // the week of the table itself
+    [InlineData("2026-11-25", "2026-12-02", true)]    // the next week: a rematch cannot have come yet (2 weeks at least), even if its note was not read
+    [InlineData("2026-11-25", "2026-12-09", false)]   // 2 weeks later a new table may have come: this week's note was not read
+    [InlineData("2026-12-09", "2026-12-09", true)]    // ... its note was read and had no table: the table stays (the next one is due the week after)
+    [InlineData("2026-12-09", "2026-12-16", false)]   // 3 weeks: a new table must exist and we do not have it, whatever the notes read so far say
+    [InlineData("2026-12-16", "2026-12-16", false)]
+    [InlineData("2026-11-25", "2026-11-18", false)]   // (a table of a week to come)
+    public void A_table_is_used_while_it_can_still_be_in_force(string confirmedWeek, string thisWeek, bool usable)
+    {
+        Assert.Equal(usable, File(confirmedWeek).UsableIn(DateOnly.Parse(thisWeek)));
+    }
+
+    [Fact]
+    public void A_file_without_a_table_week_is_used_only_in_its_confirmed_week()
+    {
+        var d = ScheduleDefaults.Parse("""{"v":1,"week":"2026-11-25","servers":{"시엘":{"a":{"d":[3,6],"t":"22:00"},"n":{"d":[5,0],"t":"22:00"}}}}""")!;
+        Assert.True(d.UsableIn(new DateOnly(2026, 11, 25)));
+        Assert.False(d.UsableIn(new DateOnly(2026, 12, 2)));
+    }
+
+    [Fact]
+    public void The_times_follow_the_table_in_the_week_after_without_a_new_file()
+    {
+        using var store = new MeterStore(":memory:");
+        var kst = TimeSpan.FromHours(9);
+        var thursday = new DateTimeOffset(2026, 12, 3, 10, 0, 0, kst);   // the week of 12-02: the note was not read, the table of 11-25 is 7 days old
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, thursday);
+        s.Handle(new MessageEvent(new StreamToken(new FlowKey("10.0.0.1", 13328, "192.168.0.2", 50001), 0), thursday, new EnterWorldMessage(13313, "아라", 1001, 18_500_000)));
+        s.SetDefaults("""{"v":1,"week":"2026-11-25","table_week":"2026-11-25","checked":"2026-12-02T20:10:00Z","servers":{"시엘":{"a":{"d":[3,6],"t":"22:00"},"n":{"d":[5,0],"t":"22:00"}}}}""");
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 22, 0, 0, kst), s.NextNahma(thursday).At);
     }
 }

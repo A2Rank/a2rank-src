@@ -296,6 +296,8 @@
                             <TextBlock Text="창 위치" Style="{StaticResource Section}" />
                             <CheckBox x:Name="AlwaysOnTop" Content="항상 맨 위에 표시" Click="OnChanged" />
                             <CheckBox x:Name="OnlyWithGame" Content="게임 창이 맨 앞일 때만 표시" Click="OnChanged" Margin="0,4,0,0" />
+                            <CheckBox x:Name="SnapToEdges" Content="창을 끌면 화면 가장자리에 붙이기" Click="OnChanged" Margin="0,4,0,0" />
+                            <CheckBox x:Name="PassthroughMainOnly" Content="마우스 통과를 표시창에만 적용 (킬로그·실시간 전투는 계속 클릭·스크롤 가능)" Click="OnChanged" Margin="0,4,0,0" />
                             <TextBlock Text="표시창, 처치 명단, 실시간 전투, 자세히 보기 창이 항상 다른 창 위에 보입니다. 게임은 '테두리 없는 창'으로 쓰세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
                         </StackPanel>
                     </Border>
@@ -413,11 +415,13 @@
                             <CheckBox x:Name="BossAlerts" Content="필드보스 알림" Click="OnBossChanged" />
                             <CheckBox x:Name="BossKaira" Content="감시자 카이라 (매일 1·9·13·21시)" Click="OnBossChanged" Margin="24,3,0,3" />
                             <CheckBox x:Name="BossAgro" Content="정령왕 아그로 (매일 9·21시)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <CheckBox x:Name="BossNahma" Content="수호신장 나흐마 (게임이 알려 주는 시각)" Click="OnBossChanged" Margin="24,3,0,3" />
                             <TextBlock Text="몇 분 전에 알릴까요 (여러 개 선택 가능)" Style="{StaticResource Note}" Margin="24,8,0,0" />
                             <StackPanel Orientation="Horizontal" Margin="24,2,0,0">
                                 <CheckBox x:Name="Boss10" Content="10분 전" Click="OnBossChanged" Margin="0,3,16,3" />
                                 <CheckBox x:Name="Boss5" Content="5분 전" Click="OnBossChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Boss1" Content="1분 전" Click="OnBossChanged" Margin="0,3,0,3" />
+                                <CheckBox x:Name="Boss1" Content="1분 전" Click="OnBossChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Boss0" Content="등장 시각" Click="OnBossChanged" Margin="0,3,0,3" />
                             </StackPanel>
                             <CheckBox x:Name="BossSound" Content="알림 소리" Click="OnBossChanged" Margin="24,3,0,3" />
                             <DockPanel Margin="24,6,0,0">
@@ -435,6 +439,22 @@
                             <TextBlock Text="다음 등장" Style="{StaticResource Section}" />
                             <TextBlock x:Name="BossNext" TextWrapping="Wrap" />
                             <TextBlock Style="{StaticResource Note}" Text="두 보스 모두 정해진 시각(게임 시간)으로 계산합니다." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="가까운 일정 · 아티쟁" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="ShowNextEvent" Content="메인창에 가장 가까운 일정 표시 (카이라·아그로·나흐마·아티쟁 중)" Click="OnArtifactChanged" />
+                            <CheckBox x:Name="ArtifactAlert" Content="아티쟁 알림" Click="OnArtifactChanged" Margin="0,3,0,3" />
+                            <StackPanel Orientation="Horizontal" Margin="24,2,0,0">
+                                <CheckBox x:Name="Art10" Content="10분 전" Click="OnArtifactChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Art5" Content="5분 전" Click="OnArtifactChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Art1" Content="1분 전" Click="OnArtifactChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Art0" Content="시작 시각" Click="OnArtifactChanged" Margin="0,3,0,3" />
+                            </StackPanel>
+                            <TextBlock Text="아티쟁 시각은 게임이 알려 주는 값(없으면 이번 주 업데이트 노트의 기본 시각)을 씁니다. 소리와 크기는 필드보스 알림 설정을 따릅니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" />
+                            <CheckBox x:Name="ScheduleConsent" Content="이번 주 아티쟁·나흐마 기본 시각을 서버에서 받는 데 동의합니다" Click="OnScheduleConsent" Margin="0,10,0,0" />
+                            <TextBlock Text="동의하면 서버에서 이번 주 시각표를 받아, 게임이 시각을 알려 주기 전에도 알릴 수 있습니다. 서버로 보내는 것은 앱 버전과 공통 키뿐입니다(IP는 저장하지 않음). 동의하지 않아도 모든 기능을 쓸 수 있고, 이때는 게임이 알려 준 시각을 씁니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
                         </StackPanel>
                     </Border>
 

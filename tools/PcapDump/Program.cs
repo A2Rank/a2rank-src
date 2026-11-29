@@ -106,6 +106,11 @@ if (args.Length >= 1 && args[0] == "--find-totals")
     TotalSearch.Run(args.Skip(1), Console.Out);
     return 0;
 }
+if (args.Length >= 4 && args[0] == "--find-time")
+{
+    FindTime.Run(args[1], args[2], args.Skip(3), Console.Out);
+    return 0;
+}
 if (args.Length >= 2 && args[0] == "--bench")
 {
     Bench.Run(args[1], Console.Out);

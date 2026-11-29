@@ -47,6 +47,9 @@ public sealed class Controller : IDisposable
         if (Settings.UploadWindows) Settings.ResetMode = ResetMode.RankingReset;   // fixed while the window records are sent
         Store = OpenStore();
         Session = new MeterSession(Store, Settings.ResetMode, Settings.PinThreshold, DateTimeOffset.Now);
+        Session.LoadSchedule(DateTimeOffset.Now);
+        Session.ScheduleNote += note => Log.Write("schedule: " + note);
+        Session.ScheduleChanged += () => { var now = DateTimeOffset.Now; Log.Write($"schedule: artifact {Session.NextArtifact(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextArtifact(now).Source}), nahma {Session.NextNahma(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextNahma(now).Source})"); };
         Session.Changed += () => _dirty = true;
         Session.WindowClosed += OnWindowClosed;
         _capture.Events += events =>
@@ -132,6 +135,7 @@ public sealed class Controller : IDisposable
         if (Environment.GetEnvironmentVariable("A2RANK_DATA") is not { Length: > 0 }) Startup.Apply(Settings.RunAtLogin);   // after an update the entry points at the new exe
         UpdateKillListVisibility();
         UpdateLiveVisibility();
+        if (Settings.Passthrough) SetPassthrough(true);
 
         _pump.Tick += (_, _) => Pump();
         _focusTimer.Tick += (_, _) => CheckGameFocus();
@@ -142,7 +146,7 @@ public sealed class Controller : IDisposable
             Session.Tick(DateTimeOffset.Now);
             _capture.Tick();
             Perf.Sample();
-            CheckBossAlerts(DateTimeOffset.Now);
+            ShowAlerts([.. CheckBossAlerts(DateTimeOffset.Now), .. CheckArtifactAlerts(DateTimeOffset.Now)]);
             ExportRecords();
             if (++_recordingTicks % 15 == 0) KeepRecordingsSmall();
             if (_recordingTicks % 3600 == 0) ForgetOldNames();
@@ -160,6 +164,9 @@ public sealed class Controller : IDisposable
         ForgetOldNames();   // at start too: the app is not always open for an hour
         _windowTimer.Tick += async (_, _) => await SendWindowsAsync();
         _windowTimer.Start();
+        _scheduleTimer.Tick += async (_, _) => await FetchDefaultsAsync();
+        _scheduleTimer.Start();
+        _ = FetchDefaultsAsync();
         _ = SendWindowsAsync();   // windows left over from the last run
         _ = FirstUpdateCheck();
         _ = ShowWhatsNew();
@@ -221,13 +228,17 @@ public sealed class Controller : IDisposable
         : Session.LastMessage is { } last && now - last < TimeSpan.FromSeconds(30) ? "AccentBrush"
         : "WaitBrush";
 
+    /// <summary>The kill list and the live fight window let the mouse through too (click-through is on and not set to the main window only).</summary>
+    private bool ThroughOthers => _passthrough && !Settings.PassthroughMainOnly;
+
     public void SetPassthrough(bool on)
     {
         _passthrough = on;
+        if (Settings.Passthrough != on) { Settings.Passthrough = on; SaveSettings(); }   // (kept: the app starts the same way next time)
         ApplyPanelOpacity();
         _overlay.SetPassthrough(on);
-        Native.SetClickThrough(_killList, on);
-        Native.SetClickThrough(_live, on);
+        Native.SetClickThrough(_killList, ThroughOthers);
+        Native.SetClickThrough(_live, ThroughOthers);
         if (on && _overlay.IsVisible)
         {
             _release.Place(_overlay.PassButtonBounds);
@@ -311,7 +322,7 @@ public sealed class Controller : IDisposable
     {
         var color = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("PanelBaseBrush")).Color;
         double overlay = _passthrough ? Settings.PassthroughOpacity : Settings.PanelOpacity;
-        double killList = (_passthrough ? Settings.KillListPassthroughOpacity : Settings.KillListOpacity) ?? overlay;
+        double killList = (ThroughOthers ? Settings.KillListPassthroughOpacity : Settings.KillListOpacity) ?? (Settings.PassthroughMainOnly ? Settings.PanelOpacity : overlay);
         Application.Current.Resources["PanelBrush"] = PanelBrush(color, overlay);
         Application.Current.Resources["KillListPanelBrush"] = PanelBrush(color, killList);
     }
@@ -698,6 +709,9 @@ public sealed class Controller : IDisposable
     public void SettingsChanged()
     {
         ApplyTopmost();
+        Native.SetClickThrough(_killList, ThroughOthers);
+        Native.SetClickThrough(_live, ThroughOthers);
+        ApplyPanelOpacity();
         CheckGameFocus();
         ApplyPerformance();
         if (Environment.GetEnvironmentVariable("A2RANK_DATA") is not { Length: > 0 }) Startup.Apply(Settings.RunAtLogin);   // (a development copy with its own data folder leaves the entry alone)
@@ -721,6 +735,7 @@ public sealed class Controller : IDisposable
         _disposed = true;
         _updateTimer.Stop();
         _windowTimer.Stop();
+        _scheduleTimer.Stop();
         _pump.Stop();
         _focusTimer.Stop();
         _clock.Stop();
@@ -805,6 +820,7 @@ public sealed class Controller : IDisposable
     private void ApplyTopmost()
     {
         WindowPrefs.AlwaysOnTop = Settings.AlwaysOnTop;
+        WindowPrefs.SnapToEdges = Settings.SnapToEdges;
         foreach (Window w in Application.Current.Windows)
             if (w is OverlayWindow or KillListWindow or LiveCombatWindow or KillDetailWindow or CharacterInfoWindow) w.Topmost = Settings.AlwaysOnTop;
     }
@@ -816,7 +832,7 @@ public sealed class Controller : IDisposable
         {
             _killList.Show();
             PlaceKillList();
-            Native.SetClickThrough(_killList, _passthrough);
+            Native.SetClickThrough(_killList, ThroughOthers);
         }
         else _killList.Hide();
     }
@@ -833,7 +849,7 @@ public sealed class Controller : IDisposable
                 _live.Top = Settings.LiveTop ?? _killList.Top;
                 _live.Show();
             }
-            Native.SetClickThrough(_live, _passthrough);
+            Native.SetClickThrough(_live, ThroughOthers);
             Refresh(force: true);
         }
         else _live.Hide();
@@ -847,15 +863,94 @@ public sealed class Controller : IDisposable
 
     public DateTimeOffset NextAgro(DateTimeOffset now) => FieldBosses.NextAgro(now);
 
-    private void CheckBossAlerts(DateTimeOffset now)
+    private DateTimeOffset? _nahmaNow, _nahmaLast;
+
+    /// <summary>The next 나흐마 and the one that has just spawned (the game's list gives the time; the latter keeps the alert at the spawn time possible).</summary>
+    private IEnumerable<(string, DateTimeOffset?)> NahmaSpawns()
     {
-        if (!Settings.BossAlerts) return;
-        var due = _bossAlerts.Poll(
-        [
+        var nahma = Session.NextNahma(DateTimeOffset.Now).At;
+        if (nahma != _nahmaNow) (_nahmaLast, _nahmaNow) = (_nahmaNow, nahma);
+        yield return (BossAlert.NahmaName, Settings.BossNahma ? _nahmaNow : null);
+        yield return (BossAlert.NahmaName, Settings.BossNahma ? _nahmaLast : null);
+    }
+
+    private List<BossAlert> CheckBossAlerts(DateTimeOffset now)
+    {
+        if (!Settings.BossAlerts) return [];
+        var due = _bossAlerts.Poll(new (string, DateTimeOffset?)[]
+        {
             ("감시자 카이라", Settings.BossKaira ? NextKaira(now) : null),
+            ("감시자 카이라", Settings.BossKaira ? FieldBosses.PreviousKaira(now) : null),   // (the one that has just spawned: for the alert at the spawn time)
             ("정령왕 아그로", Settings.BossAgro ? NextAgro(now) : null),
-        ], now, Settings.BossMinutes);
-        foreach (var alert in due) ShowBossAlert(alert);
+            ("정령왕 아그로", Settings.BossAgro ? FieldBosses.PreviousAgro(now) : null),
+        }.Concat(NahmaSpawns()), now, Settings.BossMinutes);
+        return due;
+    }
+
+    // ---- the next 아티쟁 (07 E3): shown in the main window and alerted like a boss, each on its own switch
+
+    private readonly BossAlerts _artifactAlerts = new();
+    private DateTimeOffset? _artifactNow, _artifactLast;
+
+    private List<BossAlert> CheckArtifactAlerts(DateTimeOffset now)
+    {
+        var artifact = Session.NextArtifact(now).At;
+        if (artifact != _artifactNow) (_artifactLast, _artifactNow) = (_artifactNow, artifact);   // (the one that just started stays known for the alert at its start)
+        if (!Settings.ArtifactAlert) return [];
+        var due = _artifactAlerts.Poll([(BossAlert.ArtifactName, _artifactNow), (BossAlert.ArtifactName, _artifactLast)], now, Settings.ArtifactMinutes);
+        return due;
+    }
+
+    public void SetArtifactSettings(bool show, bool alert, int[] minutes)
+    {
+        (Settings.ShowNextEvent, Settings.ArtifactAlert, Settings.ArtifactMinutes) = (show, alert, minutes);
+        SaveSettings();
+        Refresh();
+    }
+
+    // ---- the default times (아티쟁, 나흐마) from the server: it reads the update notes every morning 05:00-10:00. The app asks again after each morning's start (every 10 minutes
+    // in those five hours until the file says it was read since 05:00, else once that day), and at the start.
+
+    private readonly DispatcherTimer _scheduleTimer = new() { Interval = TimeSpan.FromMinutes(10) };
+    private DateTimeOffset _scheduleTried;
+
+    private async Task FetchDefaultsAsync()
+    {
+        if (!Settings.ScheduleConsent) return;
+        var now = DateTimeOffset.Now;
+        var read = Weekly.LastRead(now);
+        // nothing to ask: the table is young (the 2 weeks before a rematch can bring a new one are not over), or this week is confirmed and the server looked at the notes since 05:00 today
+        if (Session.Defaults is { } d)
+        {
+            var thisWeek = Weekly.WeekOf(now);
+            int age = thisWeek.DayNumber - (d.TableWeek ?? d.Week).DayNumber;
+            if (d.TableWeek is not null && age >= 0 && age < Weekly.RematchMinDays) return;
+            if (d.Week == thisWeek && d.Checked is { } seen && seen >= read) return;
+        }
+        bool window = now - read < TimeSpan.FromHours(5);
+        if (!window && _scheduleTried == read) return;
+        if (!window) _scheduleTried = read;
+        if (await ScheduleClient.FetchAsync() is { } json && Session.SetDefaults(json)) Log.Write($"schedule: defaults of the week {Session.Defaults?.Week:yyyy-MM-dd}, {Session.Defaults?.Servers.Count} servers, checked {Session.Defaults?.Checked:MM-dd HH:mm}");
+    }
+
+    /// <summary>The user agrees (or not) to get the week's default times from the server; withdrawing forgets what came from it.</summary>
+    public void SetScheduleConsent(bool on)
+    {
+        Settings.ScheduleConsent = on;
+        if (!on) Session.ClearDefaults();
+        SaveSettings();
+        if (on) { _scheduleTried = default; _ = FetchDefaultsAsync(); }
+        Refresh();
+    }
+
+    /// <summary>Alerts of the same start and the same minutes (카이라 and 아그로 at 09:00 and 21:00, or 나흐마 and 아티쟁 at the same time) become one banner and one sound.</summary>
+    private void ShowAlerts(List<BossAlert> alerts)
+    {
+        foreach (var group in alerts.GroupBy(a => (a.Spawn, a.MinutesBefore)))
+        {
+            var names = group.Select(a => a.Boss).Distinct().ToList();
+            ShowBossAlert(names.Count == 1 ? group.First() : new BossAlert(string.Join(" + ", names), group.Key.Spawn, group.Key.MinutesBefore));
+        }
     }
 
     /// <summary>Banner on the main panel, a sound, and (panel hidden) a tray balloon.</summary>
@@ -959,9 +1054,9 @@ public sealed class Controller : IDisposable
     public void PlayBossPreview() => BossSound.Play(1, Settings.BossVolume);
 
 
-    public void SetBossSettings(bool alerts, bool kaira, bool agro, bool sound, int[] minutes)
+    public void SetBossSettings(bool alerts, bool kaira, bool agro, bool nahma, bool sound, int[] minutes)
     {
-        (Settings.BossAlerts, Settings.BossKaira, Settings.BossAgro, Settings.BossSound) = (alerts, kaira, agro, sound);
+        (Settings.BossAlerts, Settings.BossKaira, Settings.BossAgro, Settings.BossNahma, Settings.BossSound) = (alerts, kaira, agro, nahma, sound);
         Settings.BossMinutes = minutes;
         SaveSettings();
     }
@@ -987,6 +1082,9 @@ public sealed class Controller : IDisposable
         menu.Items.Add("사용 설명서", null, (_, _) => ShowManual());
         menu.Items.Add("표시창 보이기/숨기기", null, (_, _) => ToggleOverlay());
         menu.Items.Add("마우스 통과 켜기/끄기", null, (_, _) => SetPassthrough(!_passthrough));
+        var mainOnly = new Forms.ToolStripMenuItem("마우스 통과: 표시창만 (킬로그·전투 창은 클릭 가능)") { CheckOnClick = true, Checked = Settings.PassthroughMainOnly };
+        mainOnly.Click += (_, _) => { Settings.PassthroughMainOnly = mainOnly.Checked; SettingsChanged(); };
+        menu.Items.Add(mainOnly);
         menu.Items.Add("측정 시작/중지", null, (_, _) =>
         {
             if (Session.Measuring) StopMeasuring();

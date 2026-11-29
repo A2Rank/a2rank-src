@@ -32,6 +32,16 @@ public partial class SettingsWindow : Window
         DockKillList.IsChecked = s.KillListDocked;
         AlwaysOnTop.IsChecked = s.AlwaysOnTop;
         OnlyWithGame.IsChecked = s.OnlyWithGame;
+        SnapToEdges.IsChecked = s.SnapToEdges;
+        PassthroughMainOnly.IsChecked = s.PassthroughMainOnly;
+        ShowNextEvent.IsChecked = s.ShowNextEvent;
+        ScheduleConsent.IsChecked = s.ScheduleConsent;
+        ArtifactAlert.IsChecked = s.ArtifactAlert;
+        Art10.IsChecked = s.ArtifactMinutes.Contains(10);
+        Art5.IsChecked = s.ArtifactMinutes.Contains(5);
+        Art1.IsChecked = s.ArtifactMinutes.Contains(1);
+        Art0.IsChecked = s.ArtifactMinutes.Contains(0);
+        Art10.IsEnabled = Art5.IsEnabled = Art1.IsEnabled = Art0.IsEnabled = s.ArtifactAlert;
         FullMode.IsChecked = !s.LightMode;
         ShowAllGoal.IsChecked = s.ShowAllGoal;
         ShowClassGoal.IsChecked = s.ShowClassGoal;
@@ -175,14 +185,50 @@ public partial class SettingsWindow : Window
         _controller.SettingsChanged();
     }
 
+    private static bool _consentAsked;
+
+    private void OnScheduleConsent(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetScheduleConsent(ScheduleConsent.IsChecked == true);
+    }
+
+    /// <summary>A switch that uses the 아티쟁/나흐마 times was just turned on: once per run, ask whether the week's default times may be fetched from the server.</summary>
+    private void AskScheduleConsent()
+    {
+        if (_consentAsked || _controller.Settings.ScheduleConsent) return;
+        _consentAsked = true;
+        var answer = MessageBox.Show(this,
+            "서버에서 이번 주 아티쟁·나흐마 기본 시각표를 받아 올까요?\n\n받아 오면 게임이 시각을 알려 주기 전에도 알릴 수 있습니다. 서버로 보내는 것은 앱 버전과 공통 키뿐입니다(IP는 저장하지 않음).\n\n받지 않아도 모든 기능을 쓸 수 있고, 이때는 게임이 알려 준 시각을 씁니다. 설정에서 언제든 바꿀 수 있습니다.",
+            "이번 주 기본 시각 받기", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+        ScheduleConsent.IsChecked = true;
+        _controller.SetScheduleConsent(true);
+    }
+
+    private void OnArtifactChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if ((sender == ShowNextEvent && ShowNextEvent.IsChecked == true) || (sender == ArtifactAlert && ArtifactAlert.IsChecked == true)) AskScheduleConsent();
+        var minutes = new List<int>();
+        if (Art10.IsChecked == true) minutes.Add(10);
+        if (Art5.IsChecked == true) minutes.Add(5);
+        if (Art1.IsChecked == true) minutes.Add(1);
+        if (Art0.IsChecked == true) minutes.Add(0);
+        _controller.SetArtifactSettings(ShowNextEvent.IsChecked == true, ArtifactAlert.IsChecked == true, minutes.ToArray());
+        Art10.IsEnabled = Art5.IsEnabled = Art1.IsEnabled = Art0.IsEnabled = ArtifactAlert.IsChecked == true;
+    }
+
     private void OnBossChanged(object sender, RoutedEventArgs e)
     {
-        bool alerts = BossAlerts.IsChecked == true, kaira = BossKaira.IsChecked == true, agro = BossAgro.IsChecked == true, sound = BossSound.IsChecked == true;
+        if (sender == BossNahma && BossNahma.IsChecked == true) AskScheduleConsent();
+        bool alerts = BossAlerts.IsChecked == true, kaira = BossKaira.IsChecked == true, agro = BossAgro.IsChecked == true, nahma = BossNahma.IsChecked == true, sound = BossSound.IsChecked == true;
         var minutes = new List<int>();
         if (Boss10.IsChecked == true) minutes.Add(10);
         if (Boss5.IsChecked == true) minutes.Add(5);
         if (Boss1.IsChecked == true) minutes.Add(1);
-        _controller.SetBossSettings(alerts, kaira, agro, sound, minutes.ToArray());
+        if (Boss0.IsChecked == true) minutes.Add(0);
+        _controller.SetBossSettings(alerts, kaira, agro, nahma, sound, minutes.ToArray());
         RefreshBoss(DateTimeOffset.Now);
     }
 
@@ -368,11 +414,13 @@ public partial class SettingsWindow : Window
         BossAlerts.IsChecked = c.Settings.BossAlerts;
         BossKaira.IsChecked = c.Settings.BossKaira;
         BossAgro.IsChecked = c.Settings.BossAgro;
+        BossNahma.IsChecked = c.Settings.BossNahma;
         BossSound.IsChecked = c.Settings.BossSound;
         Boss10.IsChecked = c.Settings.BossMinutes.Contains(10);
         Boss5.IsChecked = c.Settings.BossMinutes.Contains(5);
         Boss1.IsChecked = c.Settings.BossMinutes.Contains(1);
-        BossKaira.IsEnabled = BossAgro.IsEnabled = BossSound.IsEnabled = Boss10.IsEnabled = Boss5.IsEnabled = Boss1.IsEnabled = BossVolumeSlider.IsEnabled = c.Settings.BossAlerts;
+        Boss0.IsChecked = c.Settings.BossMinutes.Contains(0);
+        BossKaira.IsEnabled = BossAgro.IsEnabled = BossNahma.IsEnabled = BossSound.IsEnabled = Boss10.IsEnabled = Boss5.IsEnabled = Boss1.IsEnabled = Boss0.IsEnabled = BossVolumeSlider.IsEnabled = c.Settings.BossAlerts;
         var kaira = c.NextKaira(now);
         string text = $"감시자 카이라: {kaira.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Until(kaira, now)})";
         var agro = c.NextAgro(now);
@@ -550,6 +598,8 @@ public partial class SettingsWindow : Window
         s.ShowKillList = ShowKillList.IsChecked == true;
         s.AlwaysOnTop = AlwaysOnTop.IsChecked == true;
         s.OnlyWithGame = OnlyWithGame.IsChecked == true;
+        s.SnapToEdges = SnapToEdges.IsChecked == true;
+        s.PassthroughMainOnly = PassthroughMainOnly.IsChecked == true;
         s.LightMode = FullMode.IsChecked != true;
         (s.ShowAllGoal, s.ShowClassGoal) = (ShowAllGoal.IsChecked == true, ShowClassGoal.IsChecked == true);
         GoalAllRank.IsEnabled = s.ShowAllGoal;

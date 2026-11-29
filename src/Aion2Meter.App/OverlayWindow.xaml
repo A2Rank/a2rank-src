@@ -92,6 +92,15 @@
                 </StackPanel>
             </Border>
 
+            <!-- The nearest of 카이라, 아그로, 나흐마, 아티쟁: only when it is switched on in the settings -->
+            <Border x:Name="NextEventPanel" Visibility="Collapsed" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,5" Margin="0,5,1,0">
+                <StackPanel>
+                    <TextBlock Text="가장 가까운 일정" Style="{StaticResource Caption}" />
+                    <TextBlock x:Name="NextEventText" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="NextEventWhen" Style="{StaticResource Caption}" FontSize="10" Margin="0,1,0,0" />
+                </StackPanel>
+            </Border>
+
             <!-- Footer -->
             <DockPanel Margin="0,7,0,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">

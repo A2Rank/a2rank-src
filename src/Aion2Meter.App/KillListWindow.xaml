@@ -99,7 +99,7 @@
                 <DockPanel Grid.Column="0">
                     <TextBlock x:Name="Empty" DockPanel.Dock="Top" Text="이번 시간 처치 기록이 아직 없습니다." Style="{StaticResource Caption}"
                                FontSize="10.5" Margin="2,10,2,0" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="KillScroll" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <TextBlock x:Name="PinnedLabel" Style="{StaticResource GroupLabel}" Foreground="{StaticResource RepeatBrush}" />
                             <ItemsControl x:Name="PinnedRows" ItemTemplate="{StaticResource RowTemplate}" />
@@ -115,7 +115,7 @@
                 <DockPanel Grid.Column="2">
                     <TextBlock x:Name="DeathLabel" DockPanel.Dock="Top" Text="사망" Style="{StaticResource GroupLabel}" Foreground="{StaticResource LossBrush}" />
                     <TextBlock x:Name="DeathEmpty" DockPanel.Dock="Top" Text="사망 기록 없음" Style="{StaticResource Caption}" FontSize="10.5" Margin="2,2,2,0" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="DeathScroll" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="DeathRows" ItemTemplate="{StaticResource RowTemplate}" />
                     </ScrollViewer>
                 </DockPanel>
