@@ -21,6 +21,15 @@ public static class FieldBosses
     /// <summary>The last 정령왕 아그로 spawn at or before <paramref name="now"/>.</summary>
     public static DateTimeOffset PreviousAgro(DateTimeOffset now) => PreviousAt(AgroHours, now);
 
+    // 시공: every day at 02, 05, 08 ... 23 o'clock game time (every 3 hours); 균열 지대: Tuesday and Thursday at 22:00 game time
+    private static readonly int[] SigongHours = [2, 5, 8, 11, 14, 17, 20, 23];
+    private static readonly WeeklyRule RiftRule = new([2, 4], new TimeSpan(22, 0, 0));
+
+    public static DateTimeOffset NextSigong(DateTimeOffset now) => NextAt(SigongHours, now);
+    public static DateTimeOffset PreviousSigong(DateTimeOffset now) => PreviousAt(SigongHours, now);
+    public static DateTimeOffset NextRift(DateTimeOffset now) => RiftRule.Next(now);
+    public static DateTimeOffset PreviousRift(DateTimeOffset now) => RiftRule.Previous(now);
+
     private static DateTimeOffset PreviousAt(int[] hours, DateTimeOffset now)
     {
         var game = now.ToOffset(GameOffset);
@@ -52,8 +61,13 @@ public sealed record BossAlert(string Boss, DateTimeOffset Spawn, int MinutesBef
     /// <summary>The name the 아티쟁 goes under in alerts (it has no boss, so its time says "시작" instead of "등장").</summary>
     public const string ArtifactName = "아티쟁";
     public const string NahmaName = "나흐마";
+    public const string SigongName = "시공";
+    public const string RiftName = "균열 지대";
 
-    public string Text => MinutesBefore == 0 ? $"{Boss} {(Boss == ArtifactName ? "시작" : "등장")} ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})" : $"{Boss} {MinutesBefore}분 전 ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})";
+    /// <summary>Contents that "start" (the alert at the time itself says 시작) rather than a boss that appears (등장).</summary>
+    private static readonly string[] StartNames = [ArtifactName, SigongName, RiftName];
+
+    public string Text => MinutesBefore == 0 ? $"{Boss} {(StartNames.Contains(Boss) ? "시작" : "등장")} ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})" : $"{Boss} {MinutesBefore}분 전 ({Spawn.ToOffset(FieldBosses.GameOffset):HH:mm})";
 }
 
 /// <summary>Tells when a boss alert is due: at each chosen number of minutes (10, 5, 1) before a spawn, and at the spawn time itself (0), each once per spawn (an app started inside the window gets only the latest one).</summary>

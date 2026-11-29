@@ -1,4 +1,4 @@
-using Aion2Meter.Protocol;
+﻿using Aion2Meter.Protocol;
 
 namespace Aion2Meter.Core;
 
@@ -26,6 +26,17 @@ public sealed class PartyTracker
 
     /// <summary>Members I heard of only through status messages (no name yet; I am not counted): the names come when a party is formed or joined while I am measuring.</summary>
     public int UnknownCount => PartyId is null ? 0 : _members.Count(m => m.Key != Me && m.Value.Length == 0);
+
+    /// <summary>
+    /// A member known only by its character id (heard through the status messages: the party was formed before the meter started) gets its name, from the identity message that carries the same id.
+    /// </summary>
+    /// <returns>The name was new.</returns>
+    public bool Name(ulong characterId, string name)
+    {
+        if (PartyId is null || characterId == Me || name.Length == 0 || !_members.TryGetValue(characterId, out string? known) || known.Length > 0) return false;
+        _members[characterId] = name;
+        return true;
+    }
 
     /// <summary>Names of the members known by name.</summary>
     public IEnumerable<string> Names => _members.Values.Where(n => n.Length > 0);

@@ -67,7 +67,7 @@ static class HitsSummary
             if (!flows.TryGetValue(segment.Flow, out var flow)) flows[segment.Flow] = flow = new TcpFlow();
             foreach (var raw in flow.Feed(segment).Messages)
             {
-                if (MessageParser.Parse(raw) is not DamageMessage d || d.Target != me || d.Source == me || (d.Flags & 0x02) == 0) continue;
+                if (MessageParser.Parse(raw) is not DamageMessage d || (d.Flags & 0x02) == 0 || (Environment.GetEnvironmentVariable("DEALT") == "1" ? d.Source != me || d.Target == me || !Aion2Meter.Protocol.Entities.IsPlayer(d.Target) : d.Target != me || d.Source == me)) continue;
                 string t = frame.Time.ToOffset(TimeSpan.FromHours(9)).ToString("HH:mm:ss");
                 if (string.CompareOrdinal(t, from) < 0 || string.CompareOrdinal(t, to) > 0) continue;
                 how = how.Add(d);

@@ -51,6 +51,7 @@ public sealed class MeterSession
     public KillMatcher Matcher { get; } = new();
     public PointTracker Points { get; } = new();
     public PartyTracker Party { get; } = new();
+
     public BucketBook Buckets { get; private set; }
     public HourlyKillList Kills { get; private set; }
     /// <summary>The character being measured; null before any was ever seen.</summary>
@@ -155,11 +156,14 @@ public sealed class MeterSession
                 if (m.Points is ulong total) OnPoint(token, total, time, exact: true);
                 break;
             case IdentityMessage m:
+                // a member of my party known only by id (the party was there before the meter started) gets its name from its identity message
+                if (m.CharacterId != 0 && Party.Name(m.CharacterId, m.Name)) Changed?.Invoke();
                 foreach (var k in Matcher.OnIdentity(m)) Record(k);
                 Changed?.Invoke();
                 break;
             case DeathMessage m:
                 Matcher.OnDeath(m, time);
+                if (m.Victim != Matcher.SelfEntity) Matcher.Damage.RemoveLive(m.Victim);   // an opponent that died is not on the live board any more
                 break;
             case SpawnMessage m when !Entities.IsPlayer(m.Entity) && ((m.Owner.Length > 0 && m.Owner == Matcher.SelfName) || (m.OwnerEntity != 0 && m.OwnerEntity == Matcher.SelfEntity)):
                 Matcher.Damage.AddSummon(m.Entity);
@@ -254,9 +258,11 @@ public sealed class MeterSession
     public (DateTimeOffset? At, TimeSource Source) NextNahma(DateTimeOffset now) => Resolve(_nahma, NahmaDays, r => r.Nahma, now);
 
     /// <summary>The events that come next with their times, nearest first: 감시자 카이라, 정령왕 아그로 (fixed hours), 수호신장 나흐마 and 아티쟁 (when known).</summary>
-    public List<(string Name, DateTimeOffset At)> UpcomingEvents(DateTimeOffset now)
+    public List<(string Name, DateTimeOffset At)> UpcomingEvents(DateTimeOffset now, bool sigong = false, bool rift = false)
     {
         var list = new List<(string, DateTimeOffset)> { ("감시자 카이라", FieldBosses.NextKaira(now)), ("정령왕 아그로", FieldBosses.NextAgro(now)) };
+        if (sigong) list.Add((BossAlert.SigongName, FieldBosses.NextSigong(now)));   // (only the ones the user ticked: 시공 comes every 3 hours and would be the nearest all the time)
+        if (rift) list.Add((BossAlert.RiftName, FieldBosses.NextRift(now)));
         if (NextNahma(now).At is { } nahma) list.Add((BossAlert.NahmaName, nahma));
         if (NextArtifact(now).At is { } artifact) list.Add((BossAlert.ArtifactName, artifact));
         return [.. list.OrderBy(x => x.Item2)];

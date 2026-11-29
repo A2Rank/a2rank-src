@@ -45,8 +45,17 @@ public sealed class Controller : IDisposable
         _firstRun = !File.Exists(Paths.Settings);
         Settings = AppSettings.Load(Paths.Settings);
         if (Settings.UploadWindows) Settings.ResetMode = ResetMode.RankingReset;   // fixed while the window records are sent
+        Aion2Meter.App.UiScale.Register();
+        Aion2Meter.App.UiScale.Set(Settings.UiScale, Settings.FontScale);
         Store = OpenStore();
         Session = new MeterSession(Store, Settings.ResetMode, Settings.PinThreshold, DateTimeOffset.Now);
+        if (!Settings.ContentsMigrated)
+        {
+            // before, one switch for all the content alerts: when it was off, the ticks below it did nothing; now each tick is the switch
+            if (!Settings.BossAlerts) (Settings.BossKaira, Settings.BossAgro, Settings.BossNahma, Settings.ArtifactAlert, Settings.BossSigong, Settings.BossRift) = (false, false, false, false, false, false);
+            Settings.ContentsMigrated = true;
+            Settings.Save(Paths.Settings);
+        }
         Session.LoadSchedule(DateTimeOffset.Now);
         Session.ScheduleNote += note => Log.Write("schedule: " + note);
         Session.ScheduleChanged += () => { var now = DateTimeOffset.Now; Log.Write($"schedule: artifact {Session.NextArtifact(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextArtifact(now).Source}), nahma {Session.NextNahma(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextNahma(now).Source})"); };
@@ -299,6 +308,14 @@ public sealed class Controller : IDisposable
         UpdateLiveVisibility();
     }
 
+    /// <summary>The size of the meter windows and of their letters (settings window sliders).</summary>
+    public void SetUiScale(double layout, double font)
+    {
+        (Settings.UiScale, Settings.FontScale) = (Math.Clamp(layout, Aion2Meter.App.UiScale.Min, Aion2Meter.App.UiScale.Max), Math.Clamp(font, Aion2Meter.App.UiScale.Min, Aion2Meter.App.UiScale.Max));
+        Aion2Meter.App.UiScale.Set(Settings.UiScale, Settings.FontScale);
+        SaveSettings();
+    }
+
     /// <summary>Applies the panel background opacity live; saved with the settings.</summary>
     public void SetPanelOpacity(double opacity, bool passthrough)
     {
@@ -337,6 +354,9 @@ public sealed class Controller : IDisposable
 
     /// <summary>Development: sample data shown in the kill list instead of the real one (--preview-kills).</summary>
     public HourlyKillList? PreviewKills { get; set; }
+    /// <summary>Development: made-up opponents shown in the live fight window (--preview-live).</summary>
+    public IReadOnlyList<DamageLedger.LiveOpponent>? PreviewLiveBoard { get; set; }
+    public void RefreshNow() => Refresh(true);
 
     /// <summary>Development: the time a replayed recording ended; the windows show the state at that moment (--preview-replay).</summary>
     public DateTimeOffset? PreviewNow { get; private set; }
@@ -706,6 +726,7 @@ public sealed class Controller : IDisposable
         SettingsChanged();
     }
 
+
     public void SettingsChanged()
     {
         ApplyTopmost();
@@ -800,7 +821,7 @@ public sealed class Controller : IDisposable
         Perf.Note("refresh: main window", t, 15, 0); t = System.Diagnostics.Stopwatch.GetTimestamp();
         _killList.Display(PreviewKills ?? Session.Kills);
         Perf.Note("refresh: kill list", t, 15, 0); t = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (Settings.ShowLive && ShowOverlays && (force || _live.Due)) _live.Display(Session.Matcher.Live(now), (LiveSort)Math.Clamp(Settings.LiveSort, 0, 2), Settings.LightMode ? Math.Min(5, Math.Clamp(Settings.LiveRows, 3, 40)) : Math.Clamp(Settings.LiveRows, 3, 40), force);
+        if (Settings.ShowLive && ShowOverlays && (force || _live.Due)) _live.Display(PreviewLiveBoard ?? Session.Matcher.Live(now), (LiveSort)Math.Clamp(Settings.LiveSort, 0, 2), Settings.LightMode ? Math.Min(5, Math.Clamp(Settings.LiveRows, 3, 40)) : Math.Clamp(Settings.LiveRows, 3, 40), force, Settings.LiveView);
         Perf.Note("refresh: live window", t, 15, 0); t = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_settingsWindow?.IsVisible == true) _settingsWindow.Refresh(now);
         Perf.Note("refresh: settings", t, 15, 0); t = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -876,13 +897,16 @@ public sealed class Controller : IDisposable
 
     private List<BossAlert> CheckBossAlerts(DateTimeOffset now)
     {
-        if (!Settings.BossAlerts) return [];
         var due = _bossAlerts.Poll(new (string, DateTimeOffset?)[]
         {
             ("감시자 카이라", Settings.BossKaira ? NextKaira(now) : null),
             ("감시자 카이라", Settings.BossKaira ? FieldBosses.PreviousKaira(now) : null),   // (the one that has just spawned: for the alert at the spawn time)
             ("정령왕 아그로", Settings.BossAgro ? NextAgro(now) : null),
             ("정령왕 아그로", Settings.BossAgro ? FieldBosses.PreviousAgro(now) : null),
+            (BossAlert.SigongName, Settings.BossSigong ? FieldBosses.NextSigong(now) : null),
+            (BossAlert.SigongName, Settings.BossSigong ? FieldBosses.PreviousSigong(now) : null),
+            (BossAlert.RiftName, Settings.BossRift ? FieldBosses.NextRift(now) : null),
+            (BossAlert.RiftName, Settings.BossRift ? FieldBosses.PreviousRift(now) : null),
         }.Concat(NahmaSpawns()), now, Settings.BossMinutes);
         return due;
     }
@@ -897,13 +921,13 @@ public sealed class Controller : IDisposable
         var artifact = Session.NextArtifact(now).At;
         if (artifact != _artifactNow) (_artifactLast, _artifactNow) = (_artifactNow, artifact);   // (the one that just started stays known for the alert at its start)
         if (!Settings.ArtifactAlert) return [];
-        var due = _artifactAlerts.Poll([(BossAlert.ArtifactName, _artifactNow), (BossAlert.ArtifactName, _artifactLast)], now, Settings.ArtifactMinutes);
+        var due = _artifactAlerts.Poll([(BossAlert.ArtifactName, _artifactNow), (BossAlert.ArtifactName, _artifactLast)], now, Settings.BossMinutes);
         return due;
     }
 
-    public void SetArtifactSettings(bool show, bool alert, int[] minutes)
+    public void SetShowNextEvent(bool show)
     {
-        (Settings.ShowNextEvent, Settings.ArtifactAlert, Settings.ArtifactMinutes) = (show, alert, minutes);
+        Settings.ShowNextEvent = show;
         SaveSettings();
         Refresh();
     }
@@ -1054,9 +1078,9 @@ public sealed class Controller : IDisposable
     public void PlayBossPreview() => BossSound.Play(1, Settings.BossVolume);
 
 
-    public void SetBossSettings(bool alerts, bool kaira, bool agro, bool nahma, bool sound, int[] minutes)
+    public void SetBossSettings(bool kaira, bool agro, bool nahma, bool artifact, bool sigong, bool rift, bool sound, int[] minutes)
     {
-        (Settings.BossAlerts, Settings.BossKaira, Settings.BossAgro, Settings.BossNahma, Settings.BossSound) = (alerts, kaira, agro, nahma, sound);
+        (Settings.BossKaira, Settings.BossAgro, Settings.BossNahma, Settings.ArtifactAlert, Settings.BossSigong, Settings.BossRift, Settings.BossSound) = (kaira, agro, nahma, artifact, sigong, rift, sound);
         Settings.BossMinutes = minutes;
         SaveSettings();
     }

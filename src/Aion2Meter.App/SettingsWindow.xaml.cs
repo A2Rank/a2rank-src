@@ -37,11 +37,6 @@ public partial class SettingsWindow : Window
         ShowNextEvent.IsChecked = s.ShowNextEvent;
         ScheduleConsent.IsChecked = s.ScheduleConsent;
         ArtifactAlert.IsChecked = s.ArtifactAlert;
-        Art10.IsChecked = s.ArtifactMinutes.Contains(10);
-        Art5.IsChecked = s.ArtifactMinutes.Contains(5);
-        Art1.IsChecked = s.ArtifactMinutes.Contains(1);
-        Art0.IsChecked = s.ArtifactMinutes.Contains(0);
-        Art10.IsEnabled = Art5.IsEnabled = Art1.IsEnabled = Art0.IsEnabled = s.ArtifactAlert;
         FullMode.IsChecked = !s.LightMode;
         ShowAllGoal.IsChecked = s.ShowAllGoal;
         ShowClassGoal.IsChecked = s.ShowClassGoal;
@@ -50,7 +45,27 @@ public partial class SettingsWindow : Window
         GoalAllRank.IsEnabled = s.ShowAllGoal;
         GoalClassRank.IsEnabled = s.ShowClassGoal;
         ShowLive.IsChecked = s.ShowLive;
+        LiveTotals.IsChecked = s.LiveTotals;
+        LiveWho.IsChecked = s.LiveWho;
+        LiveDealt.IsChecked = s.LiveDealt;
+        LiveReceived.IsChecked = s.LiveReceived;
+        LiveBars.IsChecked = s.LiveBars;
+        LiveCrit.IsChecked = s.LiveCrit;
+        LiveBack.IsChecked = s.LiveBack;
+        LiveSmash.IsChecked = s.LiveSmash;
+        LiveBlock.IsChecked = s.LiveBlock;
+        LiveDodge.IsChecked = s.LiveDodge;
+        LiveFront.IsChecked = s.LiveFront;
+        LivePerfect.IsChecked = s.LivePerfect;
+        LiveMulti.IsChecked = s.LiveMulti;
+        LivePerfectBlock.IsChecked = s.LivePerfectBlock;
+        LiveImmune.IsChecked = s.LiveImmune;
+        LiveRegen.IsChecked = s.LiveRegen;
         LiveRowsText.Text = s.LiveRows.ToString();
+        UiScaleSlider.Value = Math.Round(s.UiScale * 100);
+        FontScaleSlider.Value = Math.Round(s.FontScale * 100);
+        UiScaleText.Text = $"{UiScaleSlider.Value:0}%";
+        FontScaleText.Text = $"{FontScaleSlider.Value:0}%";
         OpacitySlider.Value = Math.Round(s.PanelOpacity * 100);
         PassOpacitySlider.Value = Math.Round(s.PassthroughOpacity * 100);
         BossVolumeSlider.Value = s.BossVolume;
@@ -133,6 +148,22 @@ public partial class SettingsWindow : Window
         DockKillList.IsChecked = c.Settings.KillListDocked;
         ShowKillList.IsChecked = c.Settings.ShowKillList;
         ShowLive.IsChecked = c.Settings.ShowLive;
+        LiveTotals.IsChecked = c.Settings.LiveTotals;
+        LiveWho.IsChecked = c.Settings.LiveWho;
+        LiveDealt.IsChecked = c.Settings.LiveDealt;
+        LiveReceived.IsChecked = c.Settings.LiveReceived;
+        LiveBars.IsChecked = c.Settings.LiveBars;
+        LiveCrit.IsChecked = c.Settings.LiveCrit;
+        LiveBack.IsChecked = c.Settings.LiveBack;
+        LiveSmash.IsChecked = c.Settings.LiveSmash;
+        LiveBlock.IsChecked = c.Settings.LiveBlock;
+        LiveDodge.IsChecked = c.Settings.LiveDodge;
+        LiveFront.IsChecked = c.Settings.LiveFront;
+        LivePerfect.IsChecked = c.Settings.LivePerfect;
+        LiveMulti.IsChecked = c.Settings.LiveMulti;
+        LivePerfectBlock.IsChecked = c.Settings.LivePerfectBlock;
+        LiveImmune.IsChecked = c.Settings.LiveImmune;
+        LiveRegen.IsChecked = c.Settings.LiveRegen;
         MeasureButton.Content = c.Session.Measuring ? "측정 중지" : "측정 시작";
         CaptureStatus.Text = c.StatusText(now);
         NpcapLink.Visibility = c.CaptureProblem is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -206,29 +237,23 @@ public partial class SettingsWindow : Window
         _controller.SetScheduleConsent(true);
     }
 
-    private void OnArtifactChanged(object sender, RoutedEventArgs e)
+    private void OnShowNextEventChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        if ((sender == ShowNextEvent && ShowNextEvent.IsChecked == true) || (sender == ArtifactAlert && ArtifactAlert.IsChecked == true)) AskScheduleConsent();
-        var minutes = new List<int>();
-        if (Art10.IsChecked == true) minutes.Add(10);
-        if (Art5.IsChecked == true) minutes.Add(5);
-        if (Art1.IsChecked == true) minutes.Add(1);
-        if (Art0.IsChecked == true) minutes.Add(0);
-        _controller.SetArtifactSettings(ShowNextEvent.IsChecked == true, ArtifactAlert.IsChecked == true, minutes.ToArray());
-        Art10.IsEnabled = Art5.IsEnabled = Art1.IsEnabled = Art0.IsEnabled = ArtifactAlert.IsChecked == true;
+        if (ShowNextEvent.IsChecked == true) AskScheduleConsent();
+        _controller.SetShowNextEvent(ShowNextEvent.IsChecked == true);
     }
 
     private void OnBossChanged(object sender, RoutedEventArgs e)
     {
-        if (sender == BossNahma && BossNahma.IsChecked == true) AskScheduleConsent();
-        bool alerts = BossAlerts.IsChecked == true, kaira = BossKaira.IsChecked == true, agro = BossAgro.IsChecked == true, nahma = BossNahma.IsChecked == true, sound = BossSound.IsChecked == true;
+        if ((sender == BossNahma || sender == ArtifactAlert) && ((CheckBox)sender).IsChecked == true) AskScheduleConsent();
+        bool kaira = BossKaira.IsChecked == true, agro = BossAgro.IsChecked == true, nahma = BossNahma.IsChecked == true, artifact = ArtifactAlert.IsChecked == true, sigong = BossSigong.IsChecked == true, rift = BossRift.IsChecked == true, sound = BossSound.IsChecked == true;
         var minutes = new List<int>();
         if (Boss10.IsChecked == true) minutes.Add(10);
         if (Boss5.IsChecked == true) minutes.Add(5);
         if (Boss1.IsChecked == true) minutes.Add(1);
         if (Boss0.IsChecked == true) minutes.Add(0);
-        _controller.SetBossSettings(alerts, kaira, agro, nahma, sound, minutes.ToArray());
+        _controller.SetBossSettings(kaira, agro, nahma, artifact, sigong, rift, sound, minutes.ToArray());
         RefreshBoss(DateTimeOffset.Now);
     }
 
@@ -248,6 +273,7 @@ public partial class SettingsWindow : Window
     private void OnTargetChanged(object sender, RoutedEventArgs e)
     {
         var classes = TargetClassPanel.Children.OfType<CheckBox>().Where(b => b.IsChecked == true).Select(b => (int)b.Tag).ToArray();
+        if (sender is CheckBox { IsChecked: true } && sender != TargetAlert) TargetAlert.IsChecked = true;   // a class was ticked: the alert is switched on with it
         _controller.SetTargetAlert(TargetAlert.IsChecked == true, classes);
         RefreshTarget();
     }
@@ -275,12 +301,14 @@ public partial class SettingsWindow : Window
 
     private void OnDebuffChanged(object sender, RoutedEventArgs e)
     {
+        if (sender is CheckBox { IsChecked: true } && sender != Mine.Enable) Mine.Enable.IsChecked = true;   // a debuff was ticked: the alert is switched on with it
         _controller.SetDebuffAlert(Mine.Enable.IsChecked == true, Chosen(Mine));
         RefreshDebuff();
     }
 
     private void OnTargetDebuffChanged(object sender, RoutedEventArgs e)
     {
+        if (sender is CheckBox { IsChecked: true } && sender != Aimed.Enable) Aimed.Enable.IsChecked = true;
         _controller.SetTargetDebuffAlert(Aimed.Enable.IsChecked == true, Chosen(Aimed));
         RefreshDebuff();
     }
@@ -338,7 +366,7 @@ public partial class SettingsWindow : Window
         foreach (var box in section.Boxes)
         {
             box.IsChecked = chosen.Contains((string)box.Tag);
-            box.IsEnabled = enabled;
+            box.IsEnabled = true;   // (always: ticking one switches the alert on)
         }
         foreach (var (header, title, list, _) in section.Groups) HeaderText(section, header, title, list);
         section.Slider.IsEnabled = enabled;
@@ -384,7 +412,7 @@ public partial class SettingsWindow : Window
         foreach (var box in TargetClassPanel.Children.OfType<CheckBox>())
         {
             box.IsChecked = s.TargetClasses.Contains((int)box.Tag);
-            box.IsEnabled = s.TargetAlert;
+            box.IsEnabled = true;   // (always: ticking one switches the alert on)
         }
         TargetVolumeSlider.IsEnabled = s.TargetAlert;
     }
@@ -411,20 +439,27 @@ public partial class SettingsWindow : Window
     private void RefreshBoss(DateTimeOffset now)
     {
         var c = _controller;
-        BossAlerts.IsChecked = c.Settings.BossAlerts;
         BossKaira.IsChecked = c.Settings.BossKaira;
         BossAgro.IsChecked = c.Settings.BossAgro;
         BossNahma.IsChecked = c.Settings.BossNahma;
+        BossSigong.IsChecked = c.Settings.BossSigong;
+        BossRift.IsChecked = c.Settings.BossRift;
         BossSound.IsChecked = c.Settings.BossSound;
         Boss10.IsChecked = c.Settings.BossMinutes.Contains(10);
         Boss5.IsChecked = c.Settings.BossMinutes.Contains(5);
         Boss1.IsChecked = c.Settings.BossMinutes.Contains(1);
         Boss0.IsChecked = c.Settings.BossMinutes.Contains(0);
-        BossKaira.IsEnabled = BossAgro.IsEnabled = BossNahma.IsEnabled = BossSound.IsEnabled = Boss10.IsEnabled = Boss5.IsEnabled = Boss1.IsEnabled = Boss0.IsEnabled = BossVolumeSlider.IsEnabled = c.Settings.BossAlerts;
         var kaira = c.NextKaira(now);
         string text = $"감시자 카이라: {kaira.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Until(kaira, now)})";
         var agro = c.NextAgro(now);
         text += $"\n정령왕 아그로: {agro.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Until(agro, now)})";
+        // 나흐마 and 아티쟁 as the game (or the note of the week) says; 시공 and 균열 지대 when they are ticked; what is not known yet says so
+        string Line(string name, DateTimeOffset? at, string unknown) =>
+            at is { } when ? $"\n{name}: {when.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Until(when, now)})" : $"\n{name}: {unknown}";
+        text += Line("수호신장 나흐마", c.Session.NextNahma(now).At, "아직 모름 (지도의 보스 목록을 열면 알 수 있습니다)");
+        text += Line("아티쟁", c.Session.NextArtifact(now).At, "아직 모름 (어비스 창을 열면 알 수 있습니다)");
+        if (c.Settings.BossSigong) text += Line("시공", FieldBosses.NextSigong(now), "");
+        if (c.Settings.BossRift) text += Line("균열 지대", FieldBosses.NextRift(now), "");
         BossNext.Text = text + "\n(시각은 게임 시간 기준)";
     }
     private string? _forgetResult;
@@ -606,8 +641,39 @@ public partial class SettingsWindow : Window
         GoalClassRank.IsEnabled = s.ShowClassGoal;
         s.KillListDocked = DockKillList.IsChecked == true;
         s.ShowLive = ShowLive.IsChecked == true;
+        s.LiveTotals = LiveTotals.IsChecked == true;
+        s.LiveWho = LiveWho.IsChecked == true;
+        s.LiveDealt = LiveDealt.IsChecked == true;
+        s.LiveReceived = LiveReceived.IsChecked == true;
+        s.LiveBars = LiveBars.IsChecked == true;
+        s.LiveCrit = LiveCrit.IsChecked == true;
+        s.LiveBack = LiveBack.IsChecked == true;
+        s.LiveSmash = LiveSmash.IsChecked == true;
+        s.LiveBlock = LiveBlock.IsChecked == true;
+        s.LiveDodge = LiveDodge.IsChecked == true;
+        s.LiveFront = LiveFront.IsChecked == true;
+        s.LivePerfect = LivePerfect.IsChecked == true;
+        s.LiveMulti = LiveMulti.IsChecked == true;
+        s.LivePerfectBlock = LivePerfectBlock.IsChecked == true;
+        s.LiveImmune = LiveImmune.IsChecked == true;
+        s.LiveRegen = LiveRegen.IsChecked == true;
         s.Hotkeys = Hotkeys.IsChecked == true;
         _controller.SettingsChanged();
+    }
+
+    private void OnScale(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (UiScaleText is null || FontScaleText is null || UiScaleSlider is null || FontScaleSlider is null) return; // during InitializeComponent
+        UiScaleText.Text = $"{UiScaleSlider.Value:0}%";
+        FontScaleText.Text = $"{FontScaleSlider.Value:0}%";
+        if (_loading) return;
+        _controller.SetUiScale(UiScaleSlider.Value / 100, FontScaleSlider.Value / 100);
+    }
+
+    private void OnScaleReset(object sender, RoutedEventArgs e)
+    {
+        UiScaleSlider.Value = 100;
+        FontScaleSlider.Value = 100;
     }
 
     private void OnOpacity(object sender, RoutedPropertyChangedEventArgs<double> e)

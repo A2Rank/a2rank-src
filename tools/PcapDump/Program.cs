@@ -1,4 +1,4 @@
-// Lists every game message in a pcap recording, for working out unknown messages (docs/PROTOCOL.md).
+﻿// Lists every game message in a pcap recording, for working out unknown messages (docs/PROTOCOL.md).
 // Usage: dotnet run --project tools/PcapDump -- <file.pcap> [text to look for, e.g. a character name ...]
 //        dotnet run --project tools/PcapDump -- <file.pcap> --session   (what the meter would count)
 // Messages containing a search text are marked with its name and the byte offset.

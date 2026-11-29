@@ -25,7 +25,7 @@ public partial class OverlayWindow : Window
         get
         {
             var p = PassButton.TranslatePoint(new Point(0, 0), this);
-            return new Rect(Left + p.X, Top + p.Y, PassButton.ActualWidth, PassButton.ActualHeight);
+            return new Rect(Left + p.X, Top + p.Y, PassButton.ActualWidth * UiScale.Layout, PassButton.ActualHeight * UiScale.Layout);
         }
     }
 
@@ -86,7 +86,7 @@ public partial class OverlayWindow : Window
         bool on = _controller.Settings.ShowNextEvent;
         NextEventPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (!on) return;
-        var events = s.UpcomingEvents(now);
+        var events = s.UpcomingEvents(now, _controller.Settings.BossSigong, _controller.Settings.BossRift);
         var at = events[0].At;
         string name = string.Join(" + ", events.Where(e => e.At == at).Select(e => e.Name));   // (카이라 and 아그로 at 09:00 and 21:00: one line for both)
         var left = at - now;

@@ -1,4 +1,4 @@
-<Window x:Class="Aion2Meter.App.LiveCombatWindow"
+﻿<Window x:Class="Aion2Meter.App.LiveCombatWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="실시간 전투" MinWidth="300" MinHeight="140"
@@ -6,6 +6,17 @@
         ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Malgun Gothic" Foreground="{StaticResource TextBrush}">
     <Window.Resources>
+        <!-- A small line of hit rates under a row; nothing (and no room) while it is empty -->
+        <Style x:Key="RateLine" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="Opacity" Value="0.85" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <!-- One opponent: rank, name (server, class), what I did and what I took, with a bar each (relative to the biggest line) -->
         <DataTemplate x:Key="RowTemplate">
             <Border Background="#0DFFFFFF" CornerRadius="6" Margin="0,1.5" Padding="8,4,8,5">
@@ -19,15 +30,17 @@
                         <TextBlock Text="{Binding Rank}" Style="{StaticResource Caption}" FontSize="10" Width="18" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,6,0">
                             <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Sub}" Style="{StaticResource Caption}" FontSize="9.5" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Sub}" Visibility="{Binding SubVis}" Style="{StaticResource Caption}" FontSize="9.5" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Dealt}" Foreground="{StaticResource AccentBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                            <TextBlock Text="{Binding Received}" Foreground="{StaticResource LossBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding Dealt}" Visibility="{Binding DealtVis}" Foreground="{StaticResource AccentBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding Received}" Visibility="{Binding ReceivedVis}" Foreground="{StaticResource LossBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
                         </StackPanel>
                     </Grid>
                     <Border Height="3" CornerRadius="1.5" Margin="18,3,0,0" Background="{Binding DealtBar}" />
-                    <Border Height="3" CornerRadius="1.5" Margin="18,2,0,0" Background="{Binding ReceivedBar}" />
+                    <TextBlock Text="{Binding DealtRates}" Style="{StaticResource RateLine}" Foreground="{StaticResource AccentBrush}" Margin="18,1,0,0" />
+                    <Border Height="3" CornerRadius="1.5" Margin="18,3,0,0" Background="{Binding ReceivedBar}" />
+                    <TextBlock Text="{Binding ReceivedRates}" Style="{StaticResource RateLine}" Foreground="{StaticResource LossBrush}" Margin="18,1,0,0" />
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -58,20 +71,20 @@
             </DockPanel>
 
             <!-- Totals over everyone on the board -->
-            <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="-3,8,-3,0">
+            <UniformGrid x:Name="Tiles" DockPanel.Dock="Top" Columns="3" Margin="-3,8,-3,0">
                 <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="상대" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="OpponentCount" FontSize="11.5" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border x:Name="TileDealt" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="준 피해" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="TotalDealt" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border x:Name="TileReceived" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="받은 피해" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="TotalReceived" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource LossBrush}" />

@@ -54,7 +54,7 @@ public enum HitMods
     /// <summary>The direction byte was 1 or 2 (otherwise unknown).</summary>
     HasDirection = 64,
     /// <summary>완벽: <c>F & 0x04</c>. With smash too (<c>8c</c>) the game log shows the smash tag only, but another meter reports 완벽 and 강타 both above 50% for the same hits, so they overlap. Every 완벽 tag seen had it; the one statistics table checked had none.</summary>
-    Perfect = 128,
+    Perfect = 512,
 }
 
 /// <summary>45 36: entity number ↔ character. Server is 0 when not found.</summary>
@@ -70,7 +70,7 @@ public sealed record DodgeMessage(uint Target, uint Source, uint Stamp = 0) : Ga
 /// <paramref name="ClassCode"/>: the message lists the character's class skills as numbers 11790000 + 1 ...; their first two digits are the class (11 검성, 12 수호성, 13 살성, 14 궁성, 15 마도성, 16 정령성, 17 치유성, 18 호법성, 19 권성), 0 when none is found
 /// (267 of 267 players whose class was known from their skills came out right, 2026-11-22).
 /// </summary>
-public sealed record IdentityMessage(uint Entity, string Name, int Level, int Race, ushort Server, ushort RawId = 0, int ClassCode = 0) : GameMessage;
+public sealed record IdentityMessage(uint Entity, string Name, int Level, int Race, ushort Server, ushort RawId = 0, int ClassCode = 0, uint CharacterId = 0) : GameMessage;
 
 /// <summary>
 /// My target (docs/PROTOCOL.md): 34 38 with three zero bytes and the entity number (u16 for a player, 3-4 bytes for a monster) arrives 20-50 ms after my click, <paramref name="Select"/> = true;
@@ -126,6 +126,7 @@ public sealed record SpawnMessage(uint Entity, string Owner, uint Template = 0, 
 public sealed record DuelMessage(uint WinnerEntity, uint LoserEntity, string WinnerName, string LoserName) : GameMessage;
 
 public sealed record PartyStatusMessage(ulong CharacterId) : PartyMessage(CharacterId);
+
 
 /// <summary>01 91 (while the map's boss list is open, about every second): the next spawn of every field boss slot, as epoch milliseconds (0 = no time sent). docs/PROTOCOL.md.</summary>
 public sealed record FieldBossMessage(IReadOnlyList<(ushort Id, long Millis)> Entries) : GameMessage;
@@ -667,10 +668,28 @@ public static class MessageParser
         int race = r.Byte();
         if (name.Length == 0 || race is not (1 or 2) || level is < 1 or > 100) return null;
         ushort rawId = m.Length >= 4 ? BinaryPrimitives.ReadUInt16LittleEndian(m[2..]) : (ushort)0;
-        return new IdentityMessage(entity, name, level, race, FindServer(m, r.Position, race), rawId, ClassOf(m));
+        return new IdentityMessage(entity, name, level, race, FindServer(m, r.Position, race), rawId, ClassOf(m), FindCharacterId(m, race));
     }
 
     // The server code has no fixed offset: u16 code, the same u16 8 bytes later, then guild string + u16 race.
+    /// <summary>
+    /// The character id (the number the party messages and the ranking use for a character) near the end of the identity message: `u32 id | 00 00 | u16 server code` of the same race
+    /// (recorded 2026-11-29: 112476 for 잔흔 and 32282 for 뽀삐, each once, after byte 1300). The start of the message has similar shapes (a count, then the server code) and is skipped.
+    /// Returns 0 when there is none; the last one wins.
+    /// </summary>
+    private static uint FindCharacterId(ReadOnlySpan<byte> m, int race)
+    {
+        uint found = 0;
+        for (int pos = 300; pos + 8 <= m.Length; pos++)
+        {
+            if (m[pos + 4] != 0 || m[pos + 5] != 0) continue;
+            ushort code = BinaryPrimitives.ReadUInt16LittleEndian(m[(pos + 6)..]);
+            uint id = BinaryPrimitives.ReadUInt32LittleEndian(m[pos..]);
+            if (id is >= 1000 and < 1 << 24 && Servers.IsValid(code) && Servers.RaceOf(code) == race) found = id;
+        }
+        return found;
+    }
+
     private static ushort FindServer(ReadOnlySpan<byte> m, int start, int race)
     {
         for (int pos = start; pos < Math.Min(200, m.Length - 12); pos++)

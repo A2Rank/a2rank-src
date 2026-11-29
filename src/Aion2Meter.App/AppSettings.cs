@@ -13,7 +13,9 @@ public sealed class AppSettings
     /// <summary>Start with Windows (a value under HKCU...Run for this user; off by default).</summary>
     public bool RunAtLogin { get; set; }
     /// <summary>Field boss alerts (10 and 5 minutes before): master switch, each boss, sound; and the next 정령왕 아그로 spawn we know (epoch ms).</summary>
+    /// <summary>Not used any more (there is no master switch: an alert is on when its content is ticked); read once to carry an old "off" over to the contents (<see cref="ContentsMigrated"/>).</summary>
     public bool BossAlerts { get; set; } = true;
+    public bool ContentsMigrated { get; set; }
     public bool BossKaira { get; set; } = true;
     public bool BossAgro { get; set; } = true;
     public bool BossSound { get; set; } = true;
@@ -33,14 +35,16 @@ public sealed class AppSettings
     public int BossVolume { get; set; } = 70;
     /// <summary>Minutes before a spawn to alert at (any of 10, 5, 1).</summary>
     public int[] BossMinutes { get; set; } = [10, 5];
-    /// <summary>The nearest of 카이라, 아그로, 나흐마 and 아티쟁 shown in the main window (off by default); the 아티쟁 alert at these minutes before (any of 10, 5, 1; 0 = at the start).</summary>
+    /// <summary>The nearest of 카이라, 아그로, 나흐마 and 아티쟁 shown in the main window (off by default); the 아티쟁 alert (the minutes and the sound are those of the boss alerts).</summary>
     /// <summary>Consent: ask the A2Rank server for the default times of the week (아티쟁, 나흐마 per game server, from the update note). Nothing about the user is sent; off by default, the times then come from the game's packets only.</summary>
     public bool ScheduleConsent { get; set; }
     public bool ShowNextEvent { get; set; }
     public bool ArtifactAlert { get; set; }
-    public int[] ArtifactMinutes { get; set; } = [10];
     /// <summary>수호신장 나흐마 joins the field boss alerts (same minutes, sound and volume; its time comes from the game's boss list).</summary>
     public bool BossNahma { get; set; } = true;
+    /// <summary>More contents for the same alerts (same minutes, sound and volume), off until ticked: 시공 (every 3 hours, 02 to 23) and 균열 지대 (Tuesday and Thursday 22:00).</summary>
+    public bool BossSigong { get; set; }
+    public bool BossRift { get; set; }
     /// <summary>Look for a new version at start and every 6 hours and download it in the background.</summary>
     public bool AutoUpdate { get; set; } = true;
     /// <summary>The version whose changes were last shown; a different running version means the app was just updated.</summary>
@@ -91,6 +95,9 @@ public sealed class AppSettings
     public double? OverlayTop { get; set; }
     /// <summary>The kill list follows the overlay; false once the user moved it on its own.</summary>
     /// <summary>Background opacity of the overlay and the kill list, 0.2-1: normally / while clicks pass through.</summary>
+    /// <summary>The size of the meter windows (0.7 to 2) and of their letters on top of it (0.7 to 2); 1 = as designed.</summary>
+    public double UiScale { get; set; } = 1;
+    public double FontScale { get; set; } = 1;
     public double PanelOpacity { get; set; } = 0.97;
     public double PassthroughOpacity { get; set; } = 0.7;
     /// <summary>The kill list's own background opacity (normally / while clicks pass through); null = same as the overlay's.</summary>
@@ -105,6 +112,25 @@ public sealed class AppSettings
     public bool ShowLive { get; set; }
     public int LiveSort { get; set; }
     public int LiveRows { get; set; } = 5;
+    /// <summary>What the live fight window shows (all on by default): the totals tiles, server and class, my damage, the damage I took, the bars, and the hit rates.</summary>
+    public bool LiveTotals { get; set; } = true;
+    public bool LiveWho { get; set; } = true;
+    public bool LiveDealt { get; set; } = true;
+    public bool LiveReceived { get; set; } = true;
+    public bool LiveBars { get; set; } = true;
+    public bool LiveCrit { get; set; } = true;
+    public bool LiveBack { get; set; } = true;
+    public bool LiveSmash { get; set; } = true;
+    public bool LiveBlock { get; set; } = true;
+    public bool LiveDodge { get; set; } = true;
+    public bool LiveFront { get; set; }
+    public bool LivePerfect { get; set; }
+    public bool LiveMulti { get; set; }
+    public bool LivePerfectBlock { get; set; }
+    public bool LiveImmune { get; set; }
+    public bool LiveRegen { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public LiveOptions LiveView => new(LiveTotals, LiveWho, LiveDealt, LiveReceived, LiveBars, LiveCrit, LiveBack, LiveSmash, LiveBlock, LiveDodge, LiveFront, LivePerfect, LiveMulti, LivePerfectBlock, LiveImmune, LiveRegen);
     public double? LiveLeft { get; set; }
     public double? LiveTop { get; set; }
     public double LiveWidth { get; set; } = 330;

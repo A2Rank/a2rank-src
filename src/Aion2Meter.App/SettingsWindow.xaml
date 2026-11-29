@@ -225,7 +225,7 @@
                 <RadioButton x:Name="TabMeasure" Content="측정" Tag="PageMeasure" IsChecked="True" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="화면" Tag="PageScreen" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="알림" Tag="PageBoss" Style="{StaticResource TabButton}" Checked="OnTab" />
-                <RadioButton Content="디버프" Tag="PageDebuff" Style="{StaticResource TabButton}" Checked="OnTab" />
+                <RadioButton Content="부가기능" Tag="PageDebuff" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="기록·데이터" Tag="PageData" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="정보" Tag="PageInfo" Style="{StaticResource TabButton}" Checked="OnTab" />
             </WrapPanel>
@@ -303,6 +303,25 @@
                     </Border>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <TextBlock Text="크기" Style="{StaticResource Section}" />
+                            <DockPanel>
+                                <TextBlock Text="화면 배율" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="UiScaleText" DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="UiScaleSlider" Minimum="70" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnScale" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="글자 크기" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="FontScaleText" DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="FontScaleSlider" Minimum="70" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnScale" />
+                            </DockPanel>
+                            <TextBlock Text="표시창, 처치 명단, 실시간 전투, 자세히 보기 창에 적용됩니다. 화면 배율은 창 전체를, 글자 크기는 글자만 키우거나 줄입니다." Style="{StaticResource Note}" TextWrapping="Wrap" />
+                            <Button Content="100%로 되돌리기" Click="OnScaleReset" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
                             <TextBlock Text="성능 모드" Style="{StaticResource Section}" />
                             <CheckBox x:Name="FullMode" Content="성능 모드 (갱신을 빠르게)" Click="OnChanged" />
                             <TextBlock Text="기본은 가볍게 동작합니다(우선순위 낮춤, 창 초당 2번 갱신, 실시간 전투 5명). 켜면 창을 초당 10번 갱신하고 줄 수를 설정대로 보여줍니다. 렉이 없을 때만 켜세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
@@ -366,6 +385,28 @@
                             <TextBlock Text="실시간 전투" Style="{StaticResource Section}" />
                             <CheckBox x:Name="ShowLive" Content="실시간 전투 창 표시" Click="OnChanged" />
                             <TextBlock Text="지금 싸우는 상대별로 준 피해와 받은 피해를 보여 줍니다 (다른 플레이어와 주고받은 피해만). 많이 싸우는 상대가 위에 옵니다." Style="{StaticResource Note}" Margin="24,0,0,0" />
+                            <TextBlock Text="보여 줄 항목 (체크한 것만)" Style="{StaticResource Note}" Margin="24,8,0,0" />
+                            <WrapPanel Margin="24,2,0,0">
+                                <CheckBox x:Name="LiveTotals" Content="위쪽 합계" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveWho" Content="서버·직업" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveDealt" Content="준 피해" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveReceived" Content="받은 피해" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveBars" Content="막대" Click="OnChanged" Margin="0,3,16,3" />
+                            </WrapPanel>
+                            <TextBlock Text="적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
+                            <WrapPanel Margin="24,2,0,0">
+                                <CheckBox x:Name="LiveCrit" Content="크리" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveBack" Content="후방" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveSmash" Content="강타" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveBlock" Content="막기" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveDodge" Content="회피" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveFront" Content="전방" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LivePerfect" Content="완벽" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveMulti" Content="다단" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LivePerfectBlock" Content="완벽 막기" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveImmune" Content="철벽" Click="OnChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="LiveRegen" Content="재생" Click="OnChanged" Margin="0,3,16,3" />
+                            </WrapPanel>
                             <DockPanel Margin="0,8,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Content="−" Click="OnLiveRowsDown" Padding="10,2" />
@@ -391,10 +432,48 @@
 
                         </StackPanel>
                         <StackPanel x:Name="PageBoss" Visibility="Collapsed">
+                    <!-- Field boss alerts -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="필드보스 · 컨텐츠 알림" Style="{StaticResource Section}" />
+                            <TextBlock Text="알릴 컨텐츠 (체크한 것만 알립니다)" Style="{StaticResource Note}" Margin="0,2,0,0" />
+                            <CheckBox x:Name="BossKaira" Content="감시자 카이라 (매일 1·9·13·21시)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <CheckBox x:Name="BossAgro" Content="정령왕 아그로 (매일 9·21시)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <CheckBox x:Name="BossNahma" Content="수호신장 나흐마 (금·일, 게임이 알려 주는 시각)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <CheckBox x:Name="ArtifactAlert" Content="아티쟁 (수·토, 게임이 알려 주는 시각)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <CheckBox x:Name="BossSigong" Content="시공 (매일 2·5·8·11·14·17·20·23시, 3시간마다)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <CheckBox x:Name="BossRift" Content="균열 지대 (화·목 22시)" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <TextBlock Text="몇 분 전에 알릴까요 (여러 개 선택 가능)" Style="{StaticResource Note}" Margin="24,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="24,2,0,0">
+                                <CheckBox x:Name="Boss10" Content="10분 전" Click="OnBossChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Boss5" Content="5분 전" Click="OnBossChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Boss1" Content="1분 전" Click="OnBossChanged" Margin="0,3,16,3" />
+                                <CheckBox x:Name="Boss0" Content="시작 시각" Click="OnBossChanged" Margin="0,3,0,3" />
+                            </StackPanel>
+                            <CheckBox x:Name="BossSound" Content="알림 소리" Click="OnBossChanged" Margin="24,3,0,3" />
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BossVolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="BossVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnBossVolume" PreviewMouseLeftButtonUp="OnBossVolumeDone" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="알림은 표시창 위에 5초간 뜨고 소리가 납니다(1분 전은 두 번). 같은 시각의 알림은 하나로 합쳐집니다. 표시창을 숨기면 트레이 알림으로 나옵니다." />
+                            <Button Content="알림 시험" Click="OnBossTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
+
+                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,8" />
+                            <CheckBox x:Name="ShowNextEvent" Content="메인창에 가장 가까운 일정 표시 (체크한 컨텐츠 중)" Click="OnShowNextEventChanged" />
+                            <TextBlock x:Name="BossNext" TextWrapping="Wrap" Style="{StaticResource Note}" Margin="24,4,0,0" />
+                            <CheckBox x:Name="ScheduleConsent" Content="이번 주 아티쟁·나흐마 기본 시각을 서버에서 받는 데 동의합니다" Click="OnScheduleConsent" Margin="0,10,0,0" />
+                            <TextBlock Text="동의하면 서버에서 이번 주 시각표를 받아, 게임이 시각을 알려 주기 전에도 알릴 수 있습니다. 서버로 보내는 것은 앱 버전과 공통 키뿐입니다(IP는 저장하지 않음). 동의하지 않아도 모든 기능을 쓸 수 있고, 이때는 게임이 알려 준 시각을 씁니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                        </StackPanel>
+                        <StackPanel x:Name="PageDebuff" Visibility="Collapsed">
                     <!-- Target alert -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="조준 알림" Style="{StaticResource Section}" />
+                            <TextBlock Text="조준한 상대 직업 알림" Style="{StaticResource Section}" />
                             <CheckBox x:Name="TargetAlert" Content="조준한 상대의 직업이 선택한 직업이면 짧은 알림음" Click="OnTargetChanged" />
                             <TextBlock Text="알릴 직업 (여러 개 선택 가능)" Style="{StaticResource Note}" Margin="24,8,0,0" />
                             <WrapPanel x:Name="TargetClassPanel" Margin="24,2,0,0" />
@@ -408,58 +487,6 @@
                             <Button Content="알림음 듣기" Click="OnTargetTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Field boss alerts -->
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="필드보스 알림" Style="{StaticResource Section}" />
-                            <CheckBox x:Name="BossAlerts" Content="필드보스 알림" Click="OnBossChanged" />
-                            <CheckBox x:Name="BossKaira" Content="감시자 카이라 (매일 1·9·13·21시)" Click="OnBossChanged" Margin="24,3,0,3" />
-                            <CheckBox x:Name="BossAgro" Content="정령왕 아그로 (매일 9·21시)" Click="OnBossChanged" Margin="24,3,0,3" />
-                            <CheckBox x:Name="BossNahma" Content="수호신장 나흐마 (게임이 알려 주는 시각)" Click="OnBossChanged" Margin="24,3,0,3" />
-                            <TextBlock Text="몇 분 전에 알릴까요 (여러 개 선택 가능)" Style="{StaticResource Note}" Margin="24,8,0,0" />
-                            <StackPanel Orientation="Horizontal" Margin="24,2,0,0">
-                                <CheckBox x:Name="Boss10" Content="10분 전" Click="OnBossChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Boss5" Content="5분 전" Click="OnBossChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Boss1" Content="1분 전" Click="OnBossChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Boss0" Content="등장 시각" Click="OnBossChanged" Margin="0,3,0,3" />
-                            </StackPanel>
-                            <CheckBox x:Name="BossSound" Content="알림 소리" Click="OnBossChanged" Margin="24,3,0,3" />
-                            <DockPanel Margin="24,6,0,0">
-                                <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
-                                <TextBlock x:Name="BossVolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
-                                <Slider x:Name="BossVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
-                                        VerticalAlignment="Center" ValueChanged="OnBossVolume" PreviewMouseLeftButtonUp="OnBossVolumeDone" />
-                            </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" Text="알림은 표시창 위에 5초간 뜨고 소리가 납니다(1분 전은 두 번). 표시창을 숨기면 트레이 알림으로 나옵니다." />
-                            <Button Content="알림 시험" Click="OnBossTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="다음 등장" Style="{StaticResource Section}" />
-                            <TextBlock x:Name="BossNext" TextWrapping="Wrap" />
-                            <TextBlock Style="{StaticResource Note}" Text="두 보스 모두 정해진 시각(게임 시간)으로 계산합니다." />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="가까운 일정 · 아티쟁" Style="{StaticResource Section}" />
-                            <CheckBox x:Name="ShowNextEvent" Content="메인창에 가장 가까운 일정 표시 (카이라·아그로·나흐마·아티쟁 중)" Click="OnArtifactChanged" />
-                            <CheckBox x:Name="ArtifactAlert" Content="아티쟁 알림" Click="OnArtifactChanged" Margin="0,3,0,3" />
-                            <StackPanel Orientation="Horizontal" Margin="24,2,0,0">
-                                <CheckBox x:Name="Art10" Content="10분 전" Click="OnArtifactChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Art5" Content="5분 전" Click="OnArtifactChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Art1" Content="1분 전" Click="OnArtifactChanged" Margin="0,3,16,3" />
-                                <CheckBox x:Name="Art0" Content="시작 시각" Click="OnArtifactChanged" Margin="0,3,0,3" />
-                            </StackPanel>
-                            <TextBlock Text="아티쟁 시각은 게임이 알려 주는 값(없으면 이번 주 업데이트 노트의 기본 시각)을 씁니다. 소리와 크기는 필드보스 알림 설정을 따릅니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" />
-                            <CheckBox x:Name="ScheduleConsent" Content="이번 주 아티쟁·나흐마 기본 시각을 서버에서 받는 데 동의합니다" Click="OnScheduleConsent" Margin="0,10,0,0" />
-                            <TextBlock Text="동의하면 서버에서 이번 주 시각표를 받아, 게임이 시각을 알려 주기 전에도 알릴 수 있습니다. 서버로 보내는 것은 앱 버전과 공통 키뿐입니다(IP는 저장하지 않음). 동의하지 않아도 모든 기능을 쓸 수 있고, 이때는 게임이 알려 준 시각을 씁니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
-                        </StackPanel>
-                    </Border>
-
-                        </StackPanel>
-                        <StackPanel x:Name="PageDebuff" Visibility="Collapsed">
                     <!-- Debuff alert -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>

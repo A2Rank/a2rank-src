@@ -205,7 +205,7 @@ public sealed class DamageLedger
     // ---- the live board: the same numbers, but a kill or death does not close a line (it stays while the fight goes on)
 
     /// <summary>A line of the live board that has seen no hit for this long starts over with the next one (and is not shown any more).</summary>
-    public static readonly TimeSpan LiveIdle = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan LiveIdle = TimeSpan.FromSeconds(30);
     private readonly Dictionary<uint, Entry> _live = [];
 
     /// <summary>One opponent of the live board: what we did to each other since the fight began (or the last <see cref="ClearLive"/>).</summary>
@@ -230,6 +230,9 @@ public sealed class DamageLedger
 
     /// <summary>Empties the live board (the damage kept for the next kill or death is not touched).</summary>
     public void ClearLive() => _live.Clear();
+
+    /// <summary>An opponent died (or left): it goes from the live board at once (my own death does not clear the others).</summary>
+    public void RemoveLive(uint entity) => _live.Remove(entity);
 
     // Entities of my summons (신성한 기운 ...): what they do counts as mine.
     private readonly HashSet<uint> _summons = [];

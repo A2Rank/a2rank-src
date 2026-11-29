@@ -50,6 +50,7 @@ public partial class App : Application
         new Thread(() => { quit.WaitOne(); Dispatcher.Invoke(() => _controller?.Exit()); }) { IsBackground = true }.Start();
         if (e.Args.Contains("--settings")) _controller.ShowSettings();
         if (e.Args.Contains("--preview-kills")) _controller.PreviewKills = SampleKills();
+        PreviewScreens(e.Args);
         if (Array.IndexOf(e.Args, "--stress") is >= 0 and var st && st + 1 < e.Args.Length) _controller.StressRecording(e.Args[st + 1], st + 2 < e.Args.Length && double.TryParse(e.Args[st + 2], out var speed) ? speed : 1);
         if (Array.IndexOf(e.Args, "--preview-replay") is >= 0 and var at && at + 1 < e.Args.Length) _controller.ReplayRecording(e.Args[at + 1], Array.IndexOf(e.Args, "--preview-until") is >= 0 and var un && un + 1 < e.Args.Length ? TimeSpan.Parse(e.Args[un + 1]) : null);
         if (Array.IndexOf(e.Args, "--preview-character") is >= 0 and var pc && pc + 2 < e.Args.Length && int.TryParse(e.Args[pc + 2], out var pcServer)) CharacterInfoWindow.Show(e.Args[pc + 1], pcServer, null);   // development: the character page of a name and server code
@@ -63,10 +64,15 @@ public partial class App : Application
         // Damage per skill: split the totals over a few skills of the class (keys of Protocol.Skills) so the unfolded view has something to show.
         static Core.DamageStats Damage(long dealt, long received)
         {
+            // hits of a skill: how they landed (critical, smash, block, front/back, dodged attacks) so that the cards show them
+            static Core.HitStats How(int index, int hits) => new(Hits: hits, Critical: hits * (3 - index % 3) / 6, Smash: index % 2, Block: index == 1 ? 1 : 0, Front: hits / 3,
+                Back: hits - hits / 3, Multi: 0, Regen: 0, Healed: 0, Perfect: 0, Casts: Math.Max(1, hits / 2), Max: 9000 + index * 1500, Immune: 0, PerfectBlock: 0, Dodge: index == 0 ? 1 : 0);
             Core.SkillDamage[] Split(long total, params uint[] keys) =>
-                [.. keys.Select((k, i) => new Core.SkillDamage(k, 3 - i, total * (keys.Length - i) / (keys.Length * (keys.Length + 1) / 2)))];
-            return new Core.DamageStats(dealt, received, 6, 3,
-                dealt > 0 ? Split(dealt, 0x676A, 0x6563, 0x69AD, 0x65BF) : [], received > 0 ? Split(received, 0x65CE, 0x5390) : []);
+                [.. keys.Select((k, i) => new Core.SkillDamage(k, 12 - 3 * i, total * (keys.Length - i) / (keys.Length * (keys.Length + 1) / 2), How(i, 12 - 3 * i)))];
+            var dealtSkills = dealt > 0 ? Split(dealt, 0x676A, 0x6563, 0x69AD, 0x65BF) : [];
+            var receivedSkills = received > 0 ? Split(received, 0x65CE, 0x5390) : [];
+            static Core.HitStats Sum(Core.SkillDamage[] skills) => skills.Aggregate(Core.HitStats.Empty, (acc, k) => Core.HitStats.Merge(acc, k.How));
+            return new Core.DamageStats(dealt, received, dealtSkills.Sum(k => k.Hits), receivedSkills.Sum(k => k.Hits), dealtSkills, receivedSkills, Sum(dealtSkills), Sum(receivedSkills));
         }
         // (the last two columns: damage I dealt to them / they dealt to me; 0 = none seen)
         foreach (var (name, server, minutes, points, dealt, received) in new[] { ("예시가", 2004, 30, 640L, 182_400L, 36_200L), ("예시나", 2007, 25, 550L, 9_800L, 0L),

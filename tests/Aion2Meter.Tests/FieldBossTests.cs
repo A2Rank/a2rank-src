@@ -475,3 +475,99 @@ public class RematchRhythmTests
         Assert.Equal(new DateTimeOffset(2026, 12, 4, 22, 0, 0, kst), s.NextNahma(thursday).At);
     }
 }
+
+/// <summary>A party formed before the meter was started: its members are known by character id (the status messages) and linked to their name and raw id by the character id of the identity message.</summary>
+public class PartyBeforeStartTests
+{
+    private static readonly StreamToken Token = new(new FlowKey("10.0.0.1", 13328, "192.168.0.2", 50001), 0);
+    private static readonly DateTimeOffset T0 = new(2026, 11, 29, 17, 30, 0, TimeSpan.FromHours(9));
+    private static MessageEvent Msg(GameMessage m, double seconds) => new(Token, T0.AddSeconds(seconds), m);
+
+    // the first 240 bytes of the identity message of 잔흔 (2026-11-29 17:20:05), then what is in the middle of it, then `u32 112476 | 00 00 | 0x03ee` as at the end of the real one
+    private static byte[] IdentityOf잔흔()
+    {
+        var head = Convert.FromHexString("4536e25b0320a4010706ec9e94ed9d9412000000010280d285b60947b301624700b4ec46019a3c431e8601d1db03d1db03281f0000281f000000000000000000009053030090530300f0490200f049020002000000a0860100a086010070991400709914000100000001404dcb01fcdfcc01f8175302fb03340800000000fb0306ec9584eba6ac0100010000000000000000000000000000001211");
+        var message = new byte[1400];
+        head.CopyTo(message, 0);
+        Convert.FromHexString("0100015cb701000000ee03").CopyTo(message, 1307 - 3);
+        return message;
+    }
+
+    [Fact]
+    public void The_identity_message_gives_the_character_id()
+    {
+        var identity = Assert.IsType<IdentityMessage>(MessageParser.Parse(IdentityOf잔흔()));
+        Assert.Equal(("잔흔", (ushort)0x5be2, 112476u), (identity.Name, identity.RawId, identity.CharacterId));   // (the raw id of that moment: a later identity of the same player had another one)
+    }
+
+    [Fact]
+    public void A_party_known_only_by_status_messages_gets_the_names_of_its_members_from_their_identity_messages()
+    {
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        s.Handle(Msg(new EnterWorldMessage(13313, "호현", 1019, 3_000_000), 1));
+        s.Handle(Msg(new PartyStatusMessage(112476), 2));              // the party was there before the meter: only the status messages say who is in it
+        s.Handle(Msg(new PartyStatusMessage(32282), 3));
+        Assert.Equal(3, s.Party.Size);
+        Assert.Empty(s.Party.Names);                                    // no names yet
+        s.Handle(Msg(new IdentityMessage(3300, "다른사람", 55, 1, 1019, 0x2222, 13, 5555), 4));   // somebody who is not in the party
+        Assert.Empty(s.Party.Names);
+        s.Handle(Msg(new IdentityMessage(3245, "잔흔", 55, 1, 1019, 0x5be2, 17, 112476), 5));    // a member comes into view
+        Assert.Equal(["잔흔"], s.Party.Names);
+        s.Handle(Msg(new IdentityMessage(3246, "뽀삐", 55, 1, 1019, 0x0c80, 18, 32282), 6));
+        Assert.Equal(["뽀삐", "잔흔"], s.Party.Names.Order());
+        Assert.Equal(3, s.Party.Size);                                  // (naming does not change the size)
+    }
+}
+
+public class SigongAndRiftTests
+{
+    private static readonly TimeSpan Kst = TimeSpan.FromHours(9);
+    private static DateTimeOffset At(int month, int day, int hour, int minute = 0) => new(2026, month, day, hour, minute, 0, Kst);
+
+    [Fact]
+    public void The_sigong_comes_every_three_hours_from_two_o_clock()
+    {
+        Assert.Equal(At(11, 29, 5), FieldBosses.NextSigong(At(11, 29, 2, 0)));     // 02:00 itself has started
+        Assert.Equal(At(11, 29, 2), FieldBosses.NextSigong(At(11, 29, 1, 59)));
+        Assert.Equal(At(11, 29, 5), FieldBosses.NextSigong(At(11, 29, 4, 59)));
+        Assert.Equal(At(11, 29, 23), FieldBosses.NextSigong(At(11, 29, 22, 30)));
+        Assert.Equal(At(11, 30, 2), FieldBosses.NextSigong(At(11, 29, 23, 30)));  // after 23:00: 02:00 the next day
+    }
+
+    [Fact]
+    public void The_previous_sigong_is_the_one_that_has_just_started()
+    {
+        Assert.Equal(At(11, 29, 14), FieldBosses.PreviousSigong(At(11, 29, 14, 0)));
+        Assert.Equal(At(11, 29, 14), FieldBosses.PreviousSigong(At(11, 29, 16, 59)));
+        Assert.Equal(At(11, 28, 23), FieldBosses.PreviousSigong(At(11, 29, 1, 30)));
+    }
+
+    [Fact]
+    public void The_rift_is_on_tuesday_and_thursday_at_22()
+    {
+        // 2026-12-01 is a Tuesday, 12-03 a Thursday, 12-06 a Sunday
+        Assert.Equal(At(12, 1, 22), FieldBosses.NextRift(At(11, 29, 13)));         // Sunday: the Tuesday
+        Assert.Equal(At(12, 3, 22), FieldBosses.NextRift(At(12, 1, 22, 1)));       // Tuesday 22:01: the Thursday
+        Assert.Equal(At(12, 8, 22), FieldBosses.NextRift(At(12, 3, 22, 1)));       // Thursday evening: next Tuesday
+        Assert.Equal(At(12, 1, 22), FieldBosses.PreviousRift(At(12, 2, 10)));
+        Assert.Equal(At(12, 3, 22), FieldBosses.PreviousRift(At(12, 6, 10)));
+    }
+
+    [Fact]
+    public void They_are_in_the_nearest_event_only_when_ticked_and_the_alert_says_start()
+    {
+        using var store = new MeterStore(":memory:");
+        var now = At(11, 29, 13, 5);
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, now);
+        Assert.DoesNotContain(s.UpcomingEvents(now).Select(e => e.Name), n => n is "시공" or "균열 지대");
+        var all = s.UpcomingEvents(now, sigong: true, rift: true);
+        Assert.Equal(At(11, 29, 14), all.First(e => e.Name == "시공").At);
+        Assert.Equal(At(12, 1, 22), all.First(e => e.Name == "균열 지대").At);
+        Assert.Equal("시공", all[0].Name);   // 14:00 is the nearest
+        var alerts = new BossAlerts();
+        Assert.Equal("시공 시작 (14:00)", Assert.Single(alerts.Poll([("시공", (DateTimeOffset?)At(11, 29, 14))], At(11, 29, 14).AddSeconds(2), [0])).Text);
+        Assert.Equal("균열 지대 10분 전 (22:00)", Assert.Single(alerts.Poll([("균열 지대", (DateTimeOffset?)At(12, 1, 22))], At(12, 1, 21, 50), [10])).Text);
+    }
+}

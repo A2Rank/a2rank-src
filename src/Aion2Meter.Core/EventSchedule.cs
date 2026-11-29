@@ -7,6 +7,21 @@ namespace Aion2Meter.Core;
 /// <summary>A weekly event: on these weekdays (0 = Sunday ... 6 = Saturday, like <see cref="DayOfWeek"/>) at this time of day, game (Korean) time.</summary>
 public sealed record WeeklyRule(int[] Days, TimeSpan Time)
 {
+    /// <summary>The last start at or before <paramref name="now"/>.</summary>
+    public DateTimeOffset Previous(DateTimeOffset now)
+    {
+        var offset = FieldBosses.GameOffset;
+        var game = now.ToOffset(offset);
+        for (int d = 0; d <= 7; d++)
+        {
+            var day = game.Date.AddDays(-d);
+            if (!Days.Contains((int)day.DayOfWeek)) continue;
+            var at = new DateTimeOffset(day + Time, offset);
+            if (at <= now) return at;
+        }
+        return now.AddDays(-7);
+    }
+
     /// <summary>The first start after <paramref name="now"/>.</summary>
     public DateTimeOffset Next(DateTimeOffset now)
     {

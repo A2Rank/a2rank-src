@@ -162,7 +162,7 @@ public class AttackerBreakdownTests
         ledger.Take(KillerId, At(1, 6));                                           // the kill closes the fight record but not the board line
         Assert.Equal(2, ledger.Live(At(1, 7), LiveNames).Count);
 
-        // a line with no hit for two minutes is gone, a new hit starts it over
+        // a line with no hit for half a minute is gone (the opponent left the view), a new hit starts it over
         Assert.Empty(ledger.Live(At(3, 30), LiveNames));
         ledger.Add(Hit(Me, KillerId, 500, Grace), Me, At(4));
         Assert.Equal(500L, Assert.Single(ledger.Live(At(4, 1), LiveNames)).Received);
@@ -171,6 +171,7 @@ public class AttackerBreakdownTests
         Assert.Empty(ledger.Live(At(4, 2), LiveNames));
     }
 
+[Fact]    public void An_opponent_that_died_leaves_the_live_board_at_once_and_the_others_stay()    {        var ledger = new DamageLedger();        ledger.Add(Hit(KillerId, Me, 3_000, Earth), Me, At(1, 1));        ledger.Add(Hit(HelperId, Me, 2_000, Earth), Me, At(1, 2));        ledger.RemoveLive(KillerId);        Assert.Equal(["조수"], ledger.Live(At(1, 3), LiveNames).Select(o => o.Name));    }
     [Fact]
     public void An_attack_I_dodged_counts_in_how_the_attackers_hits_landed_but_is_not_a_hit()
     {
@@ -500,5 +501,17 @@ public class DebuffWatcherTests
         Assert.Equal("마르쿠탄의 분노", EffectNames.Name(183300301));
         Assert.Equal("효과 999", EffectNames.Name(999));
         Assert.Null(EffectNames.OfSkill(100000311));
+    }
+}
+
+public class HitModFlagTests
+{
+    [Fact]
+    public void Every_hit_modifier_is_a_flag_of_its_own()
+    {
+        // 철벽 and 완벽 once shared a value, so every one of them counted as the other
+        var values = Enum.GetValues<Aion2Meter.Protocol.HitMods>().Where(m => m != Aion2Meter.Protocol.HitMods.None).Select(m => (int)m).ToList();
+        Assert.Equal(values.Count, values.Distinct().Count());
+        Assert.All(values, v => Assert.Equal(1, System.Numerics.BitOperations.PopCount((uint)v)));
     }
 }

@@ -9,7 +9,14 @@ using Aion2Meter.Protocol;
 namespace Aion2Meter.App;
 
 /// <summary>One opponent line of the live board, already formatted.</summary>
-public sealed record LiveRow(uint Entity, string Rank, string Name, string Sub, string Dealt, string Received, Brush DealtBar, Brush ReceivedBar);
+/// <summary>What the live fight window shows (the settings choose).</summary>
+public sealed record LiveOptions(bool Totals, bool Who, bool Dealt, bool Received, bool Bars, bool Crit, bool Back, bool Smash, bool Block, bool Dodge,
+    bool Front = false, bool Perfect = false, bool Multi = false, bool PerfectBlock = false, bool Immune = false, bool Regen = false)
+{
+    public static readonly LiveOptions All = new(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true);
+}
+
+public sealed record LiveRow(uint Entity, string Rank, string Name, string Sub, string Dealt, string Received, Brush DealtBar, Brush ReceivedBar, string DealtRates = "", string ReceivedRates = "", Visibility SubVis = Visibility.Visible, Visibility DealtVis = Visibility.Visible, Visibility ReceivedVis = Visibility.Visible);
 
 /// <summary>How the live board is ordered.</summary>
 public enum LiveSort { Total, Dealt, Received }
@@ -158,8 +165,45 @@ public partial class LiveCombatWindow : Window
         return b;
     }
 
+    /// <summary>
+    /// The hit rates in a short line: what I did ("크리 94% · 후방 80% · 강타 43%") or what I took ("크리 20% · 막기 11% · 회피 8%"); empty until there is a hit.
+    /// 회피 counts the attacks that did not land too, as in the detail window.
+    /// </summary>
+    private static string Rates(HitStats h, bool received, LiveOptions v)
+    {
+        if (h.IsEmpty) return "";
+        string Pct(int n, int of) => of == 0 ? "-" : $"{n * 100.0 / of:0}%";
+        var parts = new List<string>();
+        if (h.Hits > 0)
+        {
+            // in the order of the detail window; every one that is ticked, on both lines (what I did / what I took)
+            if (v.Crit) parts.Add($"크리 {Pct(h.Critical, h.Hits)}");
+            if (v.Front) parts.Add($"전방 {Pct(h.Front, h.Hits)}");
+            if (v.Back) parts.Add($"후방 {Pct(h.Back, h.Hits)}");
+            if (v.Perfect) parts.Add($"완벽 {Pct(h.Perfect, h.Hits)}");
+            if (v.Smash) parts.Add($"강타 {Pct(h.Smash, h.Hits)}");
+            if (v.Multi) parts.Add($"다단 {Pct(h.Multi, h.Hits)}");
+            if (v.Block) parts.Add($"막기 {Pct(h.Block, h.Hits)}");
+            if (v.PerfectBlock) parts.Add($"완벽 막기 {Pct(h.PerfectBlock, h.Hits)}");
+            if (v.Immune) parts.Add($"철벽 {Pct(h.Immune, h.Hits)}");
+        }
+        if (v.Dodge && (h.Dodge > 0 || received)) parts.Add($"회피 {Pct(h.Dodge, h.Hits + h.Dodge)}");
+        if (v.Regen && h.Hits > 0) parts.Add($"재생 {Pct(h.Regen, h.Hits)}");
+        return string.Join(" · ", parts);
+    }
+
     /// <summary>Redraws at most about twice a second: the numbers move with every hit.</summary>
-    public void Display(IReadOnlyList<DamageLedger.LiveOpponent> board, LiveSort sort, int maxRows, bool force = false)
+    public void Display(IReadOnlyList<DamageLedger.LiveOpponent> board, LiveSort sort, int maxRows, bool force = false, LiveOptions? view = null)
+    {
+        var v = view ?? LiveOptions.All;
+        Tiles.Columns = Math.Max(1, new[] { true, v.Dealt, v.Received }.Count(x => x));
+        TileDealt.Visibility = v.Dealt ? Visibility.Visible : Visibility.Collapsed;
+        TileReceived.Visibility = v.Received ? Visibility.Visible : Visibility.Collapsed;
+        Tiles.Visibility = v.Totals ? Visibility.Visible : Visibility.Collapsed;
+        DisplayRows(board, sort, maxRows, force, v);
+    }
+
+    private void DisplayRows(IReadOnlyList<DamageLedger.LiveOpponent> board, LiveSort sort, int maxRows, bool force, LiveOptions v)
     {
         long now = Environment.TickCount64;
         if (!force && now - _shownAt < Gap) return;
@@ -185,7 +229,9 @@ public partial class LiveCombatWindow : Window
             string sub = string.Join(" · ", new[] { o.Server != 0 ? Servers.Label(o.Server) : "", cls != 0 ? PlayerClass.Name(cls) : "" }.Where(s => s.Length > 0));
             return new LiveRow(o.Entity, rank.ToString(), o.Name.Length > 0 ? o.Name : $"#{o.Entity}", sub,
                 o.Dealt > 0 ? $"준 {Fmt.Damage(o.Dealt)}" : "준 -", o.Received > 0 ? $"받음 {Fmt.Damage(o.Received)}" : "받음 -",
-                Bar("AccentBrush", o.Dealt / peak), Bar("LossBrush", o.Received / peak));
+                v.Bars && v.Dealt ? Bar("AccentBrush", o.Dealt / peak) : Brushes.Transparent, v.Bars && v.Received ? Bar("LossBrush", o.Received / peak) : Brushes.Transparent,
+                Rates(o.DealtHow, false, v), Rates(o.ReceivedHow, true, v),
+                v.Who ? Visibility.Visible : Visibility.Collapsed, v.Dealt ? Visibility.Visible : Visibility.Collapsed, v.Received ? Visibility.Visible : Visibility.Collapsed);
         }).ToList();
 
         var rest = ordered.Skip(maxRows).ToList();
