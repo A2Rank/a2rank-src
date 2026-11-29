@@ -163,7 +163,6 @@ public sealed class MeterSession
                 break;
             case DeathMessage m:
                 Matcher.OnDeath(m, time);
-                if (m.Victim != Matcher.SelfEntity) Matcher.Damage.RemoveLive(m.Victim);   // an opponent that died is not on the live board any more
                 break;
             case SpawnMessage m when !Entities.IsPlayer(m.Entity) && ((m.Owner.Length > 0 && m.Owner == Matcher.SelfName) || (m.OwnerEntity != 0 && m.OwnerEntity == Matcher.SelfEntity)):
                 Matcher.Damage.AddSummon(m.Entity);
@@ -175,7 +174,13 @@ public sealed class MeterSession
                 Matcher.Damage.Add(m, Matcher.SelfEntity, time);
                 break;
             case DuelMessage m:
-                if (Matcher.OnDuel(m, time) is { } duel) { Record(duel); Changed?.Invoke(); }
+                if (Matcher.OnDuel(m, time) is { } duel)
+                {
+                    Record(duel);
+                    Changed?.Invoke();
+                    DuelNote?.Invoke($"{(duel.Delta > 0 ? "won" : "lost")} against {duel.Server}: dealt {duel.Damage?.Dealt ?? 0} in {duel.Damage?.DealtHits ?? 0} hits, received {duel.Damage?.Received ?? 0} in {duel.Damage?.ReceivedHits ?? 0} hits (damage {(duel.Damage is null ? "missing" : "kept")})");
+                }
+                else DuelNote?.Invoke($"a duel result that is not mine or not known: winner {m.WinnerEntity}/{m.WinnerName}, loser {m.LoserEntity}/{m.LoserName}, me {Matcher.SelfEntity}/{Matcher.SelfName}");
                 break;
             case DamageMessage m:
                 Matcher.Damage.Add(m, Matcher.SelfEntity, time);
@@ -208,6 +213,9 @@ public sealed class MeterSession
 
     private sealed record Announced(DateTimeOffset At, DateTimeOffset Received);
     private Announced? _artifact, _nahma;
+    /// <summary>The server the two slots above belong to: the servers have their own times (one is 22:30 where another is not), so what a packet told is kept per server.</summary>
+    private string? _slotServer;
+    private string SlotKey(string key) => key + ":" + (ServerName ?? "");
 
     /// <summary>The week's default times from the update note (null: none came this week); set with <see cref="SetDefaults"/>.</summary>
     public ScheduleDefaults? Defaults { get; private set; }
@@ -220,14 +228,18 @@ public sealed class MeterSession
 
     /// <summary>Something worth a line in the log (a time of the game that does not match the defaults).</summary>
     public event Action<string>? ScheduleNote;
+    /// <summary>A line for the log about what the app saw of a duel (to find out why a detail is empty on some PC).</summary>
+    public event Action<string>? DuelNote;
 
     /// <summary>Where the times in use come from: the game's own packet, the time of day a packet of this week showed (the weekdays are fixed), or the defaults of the update note.</summary>
     public enum TimeSource { None, Packet, Learned, Default }
 
     private string? ServerName => Character is { } c && Servers.IsValid(c.Server) ? Servers.Label(c.Server) : null;
 
-    private (DateTimeOffset? At, TimeSource Source) Resolve(Announced? told, int[] days, Func<ServerRules, WeeklyRule> rule, DateTimeOffset now)
+    private (DateTimeOffset? At, TimeSource Source) Resolve(Func<Announced?> getTold, int[] days, Func<ServerRules, WeeklyRule> rule, DateTimeOffset now)
     {
+        if (_slotServer != ServerName) ReloadSlots();   // another server (the character changed): its own packet times, not the ones of the server before
+        var told = getTold();
         var week = Weekly.WeekOf(now);
         var nextWeek = week.AddDays(7);
         if (told is not null && told.Received >= Weekly.Start(now))
@@ -253,9 +265,9 @@ public sealed class MeterSession
     }
 
     /// <summary>The next start of the 아티팩트 점령전 / of 수호신장 나흐마 and where the time comes from; null when neither the game nor the note told it this week.</summary>
-    public (DateTimeOffset? At, TimeSource Source) NextArtifact(DateTimeOffset now) => Resolve(_artifact, ArtifactDays, r => r.Artifact, now);
+    public (DateTimeOffset? At, TimeSource Source) NextArtifact(DateTimeOffset now) => Resolve(() => _artifact, ArtifactDays, r => r.Artifact, now);
 
-    public (DateTimeOffset? At, TimeSource Source) NextNahma(DateTimeOffset now) => Resolve(_nahma, NahmaDays, r => r.Nahma, now);
+    public (DateTimeOffset? At, TimeSource Source) NextNahma(DateTimeOffset now) => Resolve(() => _nahma, NahmaDays, r => r.Nahma, now);
 
     /// <summary>The events that come next with their times, nearest first: 감시자 카이라, 정령왕 아그로 (fixed hours), 수호신장 나흐마 and 아티쟁 (when known).</summary>
     public List<(string Name, DateTimeOffset At)> UpcomingEvents(DateTimeOffset now, bool sigong = false, bool rift = false)
@@ -284,10 +296,11 @@ public sealed class MeterSession
 
     private void Remember(ref Announced? slot, string key, DateTimeOffset at, DateTimeOffset received, Func<ServerRules, WeeklyRule> rule, string name)
     {
+        if (_slotServer != ServerName) ReloadSlots();
         CheckAgainstDefaults(at, received, rule, name);
         if (slot is { } old && old.At == at && old.Received >= Weekly.Start(received)) return;   // (the same time again: it was told this week already)
         slot = new Announced(at, received);
-        _store.Set(key, $"{at.ToUnixTimeMilliseconds()}|{received.ToUnixTimeMilliseconds()}");
+        _store.Set(SlotKey(key), $"{at.ToUnixTimeMilliseconds()}|{received.ToUnixTimeMilliseconds()}");
         ScheduleChanged?.Invoke();
         Changed?.Invoke();
     }
@@ -301,7 +314,7 @@ public sealed class MeterSession
         var game = at.ToOffset(FieldBosses.GameOffset);
         if (expected.Days.Contains((int)game.DayOfWeek) && game.TimeOfDay == expected.Time) return;
         _suspectWeek = week;
-        _store.Set(SuspectKey, week.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        _store.Set(SlotKey(SuspectKey), week.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         ScheduleNote?.Invoke($"{name}: the game says {game:MM-dd HH:mm}, the table for {ServerName} says {string.Join("/", expected.Days)} {expected.Time:hh\\:mm}: the table is not used in the week of {week:yyyy-MM-dd}");
         ScheduleChanged?.Invoke();
     }
@@ -326,19 +339,27 @@ public sealed class MeterSession
         Changed?.Invoke();
     }
 
+    private static Announced? ReadAnnounced(string? text)
+    {
+        var parts = text?.Split('|');
+        return parts is { Length: 2 } && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out long at) && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out long rec)
+            ? new Announced(DateTimeOffset.FromUnixTimeMilliseconds(at), DateTimeOffset.FromUnixTimeMilliseconds(rec)) : null;
+    }
+
+    /// <summary>The packet times of the server the character is on now (a time of another server is not used).</summary>
+    private void ReloadSlots()
+    {
+        _slotServer = ServerName;
+        _artifact = ReadAnnounced(_store.Get(SlotKey(ArtifactKey)));
+        _nahma = ReadAnnounced(_store.Get(SlotKey(NahmaKey)));
+        _suspectWeek = DateOnly.TryParseExact(_store.Get(SlotKey(SuspectKey)), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var suspect) ? suspect : null;
+    }
+
     /// <summary>The times the packets told and the defaults, from the database (after a restart).</summary>
     public void LoadSchedule(DateTimeOffset now)
     {
-        static Announced? Read(string? text)
-        {
-            var parts = text?.Split('|');
-            return parts is { Length: 2 } && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out long at) && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out long rec)
-                ? new Announced(DateTimeOffset.FromUnixTimeMilliseconds(at), DateTimeOffset.FromUnixTimeMilliseconds(rec)) : null;
-        }
-        _artifact = Read(_store.Get(ArtifactKey));
-        _nahma = Read(_store.Get(NahmaKey));
+        ReloadSlots();
         Defaults = ScheduleDefaults.Parse(_store.Get(DefaultsKey));
-        _suspectWeek = DateOnly.TryParseExact(_store.Get(SuspectKey), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var suspect) ? suspect : null;
     }
 
     /// <summary>Login, character change or zone move told us who is playing.</summary>

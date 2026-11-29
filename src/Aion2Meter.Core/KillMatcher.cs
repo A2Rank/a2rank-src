@@ -1,4 +1,4 @@
-using Aion2Meter.Protocol;
+﻿using Aion2Meter.Protocol;
 
 namespace Aion2Meter.Core;
 
@@ -68,12 +68,14 @@ public sealed class KillMatcher
     /// </summary>
     public void EnterWorld(uint entity, string name, int race, int server)
     {
+        // my own death brings me back into the world as the same character: the live fight window keeps its lines then (they go by their own time)
+        bool sameCharacter = SelfName == name && SelfServer == server && SelfName.Length > 0;
         SelfServer = server;
         Expire(DateTimeOffset.MaxValue);
         _identities.Clear();
         _deaths.Clear();
         _credited.Clear();
-        Damage.Clear();
+        Damage.Clear(keepLive: sameCharacter);
         _summonOwners.Clear();
         SelfName = name;
         SelfRankingRace = race is 1 or 2 ? race : null;

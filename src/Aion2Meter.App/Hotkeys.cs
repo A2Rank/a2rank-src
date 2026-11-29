@@ -1,4 +1,4 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 
 namespace Aion2Meter.App;
 
@@ -68,6 +68,9 @@ public readonly record struct Gesture(ModifierKeys Modifiers, Key Key)
     public static Gesture? FromKeyEvent(KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        // With the Korean input method on (한글 mode) the text box gets "processed by the input method" instead of the key: the key itself (` for one) is in ImeProcessedKey
+        if (key == Key.ImeProcessed) key = e.ImeProcessedKey;
+        else if (key == Key.DeadCharProcessed) key = e.DeadCharProcessedKey;
         if (IsModifier(key)) return null;
         return new Gesture(Keyboard.Modifiers, key);
     }

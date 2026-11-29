@@ -248,6 +248,25 @@ public class EventScheduleTests
     }
 
     [Fact]
+    public void A_time_the_game_told_belongs_to_the_server_it_was_told_on()
+    {
+        using var store = new MeterStore(":memory:");
+        var t = At(11, 29, 13, 0);
+        var s = Session(store, t);                                           // 이슈타르
+        s.SetDefaults("""{"v":1,"week":"2026-11-25","table_week":"2026-11-25","servers":{"이슈타르":{"a":{"d":[3,6],"t":"22:30"},"n":{"d":[5,0],"t":"22:30"}},"아리엘":{"a":{"d":[3,6],"t":"21:30"},"n":{"d":[5,0],"t":"21:30"}}}}""");
+        s.Handle(Msg((GameMessage)MessageParser.Parse(Real)!, t));           // the game told 12-02 22:30 on 이슈타르
+        Assert.Equal((At(12, 2, 22, 30), MeterSession.TimeSource.Packet), s.NextArtifact(t.AddMinutes(1)));
+
+        s.Handle(Msg(new EnterWorldMessage(13313, "다른캐릭", 1006, 1_000_000), t.AddMinutes(2)));   // now 아리엘
+        var other = s.NextArtifact(t.AddMinutes(3));
+        Assert.Equal(MeterSession.TimeSource.Default, other.Source);          // not the time of the other server
+        Assert.Equal(21, other.At!.Value.ToOffset(Kst).Hour);
+
+        s.Handle(Msg(new EnterWorldMessage(13313, "아라", 1019, 18_500_000), t.AddMinutes(4)));      // back on 이슈타르: what it told is still there
+        Assert.Equal((At(12, 2, 22, 30), MeterSession.TimeSource.Packet), s.NextArtifact(t.AddMinutes(5)));
+    }
+
+    [Fact]
     public void The_next_nahma_is_the_earliest_time_ahead_in_its_slots_and_not_the_agro_slot()
     {
         using var store = new MeterStore(":memory:");

@@ -58,6 +58,7 @@ public sealed class Controller : IDisposable
         }
         Session.LoadSchedule(DateTimeOffset.Now);
         Session.ScheduleNote += note => Log.Write("schedule: " + note);
+        Session.DuelNote += note => Log.Write("duel: " + note);
         Session.ScheduleChanged += () => { var now = DateTimeOffset.Now; Log.Write($"schedule: artifact {Session.NextArtifact(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextArtifact(now).Source}), nahma {Session.NextNahma(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextNahma(now).Source})"); };
         Session.Changed += () => _dirty = true;
         Session.WindowClosed += OnWindowClosed;
@@ -807,6 +808,7 @@ public sealed class Controller : IDisposable
     /// <summary>Light mode: the game comes first, so this app runs below normal priority; otherwise normal.</summary>
     private void ApplyPerformance()
     {
+        Session.Matcher.Damage.LiveIdle = TimeSpan.FromSeconds(Math.Clamp(Settings.LiveHoldSeconds, 5, 300));
         try { Me.PriorityClass = Settings.LightMode ? System.Diagnostics.ProcessPriorityClass.BelowNormal : System.Diagnostics.ProcessPriorityClass.Normal; }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         _live.Gap = Settings.LightMode ? 1000 : 500;
@@ -1284,7 +1286,12 @@ public sealed class Controller : IDisposable
         if (msg.message != Native.WM_HOTKEY) return;
         if (!_hotkeys.Contains((int)msg.wParam)) return;
         handled = true;
-        switch ((HotkeyAction)((int)msg.wParam - HotkeyBase))
+        RunHotkey((HotkeyAction)((int)msg.wParam - HotkeyBase));
+    }
+
+    private void RunHotkey(HotkeyAction action)
+    {
+        switch (action)
         {
             case HotkeyAction.Overlay:
                 ToggleOverlay();

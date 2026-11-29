@@ -415,6 +415,12 @@
                                 </StackPanel>
                                 <TextBlock Text="목록에 나열할 상대 수 (나머지는 합쳐서 한 줄)" VerticalAlignment="Center" />
                             </DockPanel>
+                            <TextBlock Text="마지막으로 공격을 주고받은 뒤 목록에서 지우는 시간 (죽은 상대도 같습니다)" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                            <DockPanel>
+                                <TextBlock x:Name="LiveHoldText" DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="LiveHoldSlider" Minimum="5" Maximum="300" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnLiveHold" />
+                            </DockPanel>
                         </StackPanel>
                     </Border>
 

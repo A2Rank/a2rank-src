@@ -171,7 +171,32 @@ public class AttackerBreakdownTests
         Assert.Empty(ledger.Live(At(4, 2), LiveNames));
     }
 
-[Fact]    public void An_opponent_that_died_leaves_the_live_board_at_once_and_the_others_stay()    {        var ledger = new DamageLedger();        ledger.Add(Hit(KillerId, Me, 3_000, Earth), Me, At(1, 1));        ledger.Add(Hit(HelperId, Me, 2_000, Earth), Me, At(1, 2));        ledger.RemoveLive(KillerId);        Assert.Equal(["조수"], ledger.Live(At(1, 3), LiveNames).Select(o => o.Name));    }
+    [Fact]
+    public void The_live_board_survives_my_own_death_and_return_but_not_another_character()
+    {
+        var matcher = new KillMatcher();
+        matcher.EnterWorld(Me, "아라", 1, 1019);
+        matcher.OnIdentity(new IdentityMessage(KillerId, "저승사자", 55, 2, 2004));
+        matcher.Damage.Add(Hit(Me, KillerId, 9_000, Grace), Me, At(1, 1));
+        Assert.Equal("저승사자", Assert.Single(matcher.Live(At(1, 5))).Name);
+
+        matcher.EnterWorld(Me, "아라", 1, 1019);                 // I died and came back: the same character, the lines stay (with the names they had)
+        var kept = Assert.Single(matcher.Live(At(1, 10)));
+        Assert.Equal(("저승사자", 9_000L), (kept.Name, kept.Received));
+
+        matcher.EnterWorld(Me, "다른캐릭", 1, 1019);             // another character: a new board
+        Assert.Empty(matcher.Live(At(1, 12)));
+    }
+
+    [Fact]
+    public void How_long_an_opponent_stays_on_the_live_board_is_set()
+    {
+        var ledger = new DamageLedger { LiveIdle = TimeSpan.FromSeconds(100) };
+        ledger.Add(Hit(KillerId, Me, 3_000, Earth), Me, At(1, 1));
+        Assert.Single(ledger.Live(At(2, 30), LiveNames));   // 89 s after the hit: still there
+        Assert.Empty(ledger.Live(At(2, 45), LiveNames));    // 104 s: gone
+    }
+
     [Fact]
     public void An_attack_I_dodged_counts_in_how_the_attackers_hits_landed_but_is_not_a_hit()
     {

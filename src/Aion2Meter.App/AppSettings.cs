@@ -112,6 +112,8 @@ public sealed class AppSettings
     public bool ShowLive { get; set; }
     public int LiveSort { get; set; }
     public int LiveRows { get; set; } = 5;
+    /// <summary>How long an opponent stays on the live fight window after the last hit between us (seconds, 5 to 300).</summary>
+    public int LiveHoldSeconds { get; set; } = 30;
     /// <summary>What the live fight window shows (all on by default): the totals tiles, server and class, my damage, the damage I took, the bars, and the hit rates.</summary>
     public bool LiveTotals { get; set; } = true;
     public bool LiveWho { get; set; } = true;

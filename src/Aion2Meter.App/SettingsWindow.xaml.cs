@@ -62,6 +62,8 @@ public partial class SettingsWindow : Window
         LiveImmune.IsChecked = s.LiveImmune;
         LiveRegen.IsChecked = s.LiveRegen;
         LiveRowsText.Text = s.LiveRows.ToString();
+        LiveHoldSlider.Value = Math.Clamp(s.LiveHoldSeconds, 5, 300);
+        LiveHoldText.Text = $"{LiveHoldSlider.Value:0}초";
         UiScaleSlider.Value = Math.Round(s.UiScale * 100);
         FontScaleSlider.Value = Math.Round(s.FontScale * 100);
         UiScaleText.Text = $"{UiScaleSlider.Value:0}%";
@@ -525,6 +527,7 @@ public partial class SettingsWindow : Window
                 _controller.ResumeHotkeys();
                 Refresh(DateTimeOffset.Now);
             };
+            InputMethod.SetIsInputMethodEnabled(box, false);   // a shortcut is typed, not composed: no Hangul mode in this box
             box.PreviewKeyDown += (_, e) =>
             {
                 e.Handled = true;
@@ -705,6 +708,15 @@ public partial class SettingsWindow : Window
 
     private void OnThresholdDown(object sender, RoutedEventArgs e) => SetThreshold(_controller.Settings.PinThreshold - 1);
     private void OnThresholdUp(object sender, RoutedEventArgs e) => SetThreshold(_controller.Settings.PinThreshold + 1);
+
+    private void OnLiveHold(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (LiveHoldText is null) return; // during InitializeComponent
+        LiveHoldText.Text = $"{e.NewValue:0}초";
+        if (_loading) return;
+        _controller.Settings.LiveHoldSeconds = (int)e.NewValue;
+        _controller.SettingsChanged();
+    }
 
     private void OnLiveRowsDown(object sender, RoutedEventArgs e) => SetLiveRows(_controller.Settings.LiveRows - 1);
     private void OnLiveRowsUp(object sender, RoutedEventArgs e) => SetLiveRows(_controller.Settings.LiveRows + 1);
