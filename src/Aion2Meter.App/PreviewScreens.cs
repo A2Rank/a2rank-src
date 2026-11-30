@@ -163,6 +163,8 @@ public partial class App
         int[] servers = [2004, 2007, 2012, 2001, 2005];
         var windows = new List<string>();
         ulong total = 38_000_000;
+        var ranks = new List<(long At, int? All, int? Class)>();
+        int allRank = 180, classRank = 14;
         for (int i = 70; i >= 1; i--)
         {
             var stop = end.AddHours(-i + 1);
@@ -181,12 +183,16 @@ public partial class App
             if (loss > 0) kills.Add(new WindowKill(start.AddMinutes(random.Next(2, 58)).ToUnixTimeSeconds(), KillKind.Death, -loss, servers[random.Next(servers.Length)], 2, names[random.Next(names.Length)]));
             ulong before = total;
             total = (ulong)((long)total + gain - loss);
+            ranks.Add((start.ToUnixTimeSeconds(), allRank, classRank));
+            allRank = Math.Max(1, allRank - (int)((gain - loss) / 60) + random.Next(-2, 4));
+            classRank = Math.Max(1, classRank - (int)((gain - loss) / 400) + random.Next(-1, 2));
+            ranks.Add((stop.ToUnixTimeSeconds(), allRank, classRank));
             windows.Add(new WindowRecord("1019:예시캐릭터", "예시캐릭터", 1019, null, start, stop, 0, start.AddMinutes(3), stop.AddMinutes(-2), before, total, gain, loss, kills.Count,
                 true, true, [new WindowParty(1, gain * 2 / 3, loss, kills.Count), new WindowParty(3, gain / 3, 0, 1)], kills, 0).ToJson());
         }
         windows.Reverse();   // newest first
         var window = new RecordsWindow(() => [("예시캐릭터", 1019)], () => windows, () => { },
-            (_, _, _) => Task.FromResult<(string? Body, string? Problem)>((null, "서버에는 보낸 기록이 없습니다.")), (_, _, _) => [], () => true, () => "예시캐릭터") { Height = 1030 };
+            (_, _, _) => Task.FromResult<(string? Body, string? Problem)>((null, "서버에는 보낸 기록이 없습니다.")), (_, _, _) => [], () => true, () => "예시캐릭터", _ => ranks) { Height = 1030 };
         window.Show();
     }
 }

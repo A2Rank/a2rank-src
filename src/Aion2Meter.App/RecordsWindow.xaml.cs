@@ -24,9 +24,11 @@ public partial class RecordsWindow : Window
     private readonly Func<string, long, long, IReadOnlyList<KillRecord>> _names;
     private readonly Func<bool> _consented;
     private readonly Func<string?> _current;
+    private readonly Func<string, IReadOnlyList<(long At, int? All, int? Class)>> _ranks;
 
     private readonly GainLossChart _bars = new();
     private readonly TotalChart _total = new();
+    private readonly RankChart _rank = new();
     private List<Period> _all = [];
     private List<Period> _view = [];     // the picked character in the picked time range, oldest first
     private string? _character;
@@ -42,8 +44,9 @@ public partial class RecordsWindow : Window
                (name, server, cancel) => controller.Settings.InstallId is { } install
                    ? WindowUploader.FetchCharacterAsync(name, server, install, cancel)
                    : Task.FromResult<(string? Body, string? Problem)>((null, "서버에는 보낸 기록이 없습니다.")),
-               (character, start, end) => controller.Store.KillsSince(character, DateTimeOffset.FromUnixTimeSeconds(start)).Where(k => k.Time.ToUnixTimeSeconds() < end).ToList(),
-               () => controller.Settings.UploadWindows, () => controller.Session.Character?.Name)
+               (character, start, end) => controller.Store.KillsBetween(character, DateTimeOffset.FromUnixTimeSeconds(start), DateTimeOffset.FromUnixTimeSeconds(end)),
+               () => controller.Settings.UploadWindows, () => controller.Session.Character?.Name,
+               ranks: id => controller.Store.PeriodRanks(id))
     {
     }
 
@@ -55,15 +58,19 @@ public partial class RecordsWindow : Window
     /// <param name="current">The name of the character being played: its records are shown first (otherwise the one with the newest record).</param>
     public RecordsWindow(Func<IReadOnlyList<(string Name, int Server)>> characters, Func<IEnumerable<string>> local, Action openSettings,
         Func<string, int, CancellationToken, Task<(string? Body, string? Problem)>> fetch,
-        Func<string, long, long, IReadOnlyList<KillRecord>> names, Func<bool> consented, Func<string?>? current = null)
+        Func<string, long, long, IReadOnlyList<KillRecord>> names, Func<bool> consented, Func<string?>? current = null,
+        Func<string, IReadOnlyList<(long At, int? All, int? Class)>>? ranks = null)
     {
         (_characters, _local, _openSettings, _fetch, _names, _consented) = (characters, local, openSettings, fetch, names, consented);
+        _ranks = ranks ?? (_ => []);
         _current = current ?? (() => null);
         InitializeComponent();
         BarsHost.Children.Add(_bars);
         TotalHost.Children.Add(_total);
+        RankHost.Children.Add(_rank);
         _bars.SlotClicked += Pick;
         _total.SlotClicked += Pick;
+        _rank.SlotClicked += Pick;
         Loaded += async (_, _) => await Reload();
     }
 
@@ -96,14 +103,15 @@ public partial class RecordsWindow : Window
                 var (body, why) = await _fetch(name, server, CancellationToken.None);
                 if (body is null) { problem ??= why; continue; }
                 answered++;
-                all.AddRange(ParseServer(body).Select(p => WithNames(p, $"{server}:{name}")));
+                all.AddRange(ParseServer(body).Select(p => p with { Id = $"{server}:{name}" }));
             }
             // The copies kept on this PC (they carry the names; kept as long as chosen in the settings) are the history; the server has the last 7 days
             // and fills in what this PC missed (another PC, a reinstall). The same period (character, start, end) counts once.
             var have = all.Select(p => (p.Character, p.Start, p.End)).ToHashSet();
             foreach (var (p, id) in ParseLocal(_local()))
-                if (have.Add((p.Character, p.Start, p.End))) all.Add(WithNames(p, id));
-            _all = all;
+                if (have.Add((p.Character, p.Start, p.End))) all.Add(p with { Id = id });
+            _all = AttachRanks(all);
+            _named.Clear();
             StatusText.Text = asked > 0 && answered == 0
                 ? (problem ?? "서버에서 불러오지 못했습니다.") + $" 이 PC에 있는 기록 {_all.Count}개를 보여 드립니다."
                 : $"기록 {_all.Count}개 (이 PC의 기록 + 서버에만 있는 기록). 서버에는 최근 7일치가 있고 이 PC의 기록은 설정의 보관 기간 동안 남습니다. 상대 이름은 이 PC에서만 보입니다.";
@@ -146,6 +154,36 @@ public partial class RecordsWindow : Window
         var open = new Button { Content = "설정 열기", HorizontalAlignment = HorizontalAlignment.Left };
         open.Click += (_, _) => _openSettings();
         Message.Children.Add(open);
+    }
+
+    /// <summary>Puts my rank at the end (and at the start) of each period, from the ranks this PC kept at the game's resets (within 90 s of the period's own time).</summary>
+    private List<Period> AttachRanks(List<Period> periods)
+    {
+        var byId = new Dictionary<string, List<(long At, int? All, int? Class)>>();
+        (int? All, int? Class)? Near(string id, long at)
+        {
+            if (id.Length == 0) return null;
+            if (!byId.TryGetValue(id, out var list)) byId[id] = list = [.. _ranks(id)];
+            int i = list.FindIndex(r => Math.Abs(r.At - at) <= 90);
+            return i < 0 ? null : (list[i].All, list[i].Class);
+        }
+        return periods.Select(p =>
+        {
+            var end = Near(p.Id, p.End);
+            var start = Near(p.Id, p.Start);
+            return end is null && start is null ? p : p with { AllRank = end?.All, ClassRank = end?.Class, StartAll = start?.All, StartClass = start?.Class };
+        }).ToList();
+    }
+
+    private readonly Dictionary<(string Id, long Start, long End), Period> _named = [];
+
+    /// <summary>The period with the other players' names, looked up when it is shown (one query for the picked period, not one per period when the window opens: that took long with many records).</summary>
+    private Period Named(Period p)
+    {
+        if (p.Id.Length == 0) return p;
+        var key = (p.Id, p.Start, p.End);
+        if (!_named.TryGetValue(key, out var named)) _named[key] = named = WithNames(p, p.Id);
+        return named;
     }
 
     /// <summary>Puts the other players' names on a period of the server from this PC's kills of that moment (same second, kind and points).</summary>
@@ -205,6 +243,9 @@ public partial class RecordsWindow : Window
         BuildSummary();
         _bars.Set(_view, _picked);
         _total.Set(_view, _picked);
+        _rank.Set(_view, _picked);
+        bool anyRank = _view.Any(p => p.AllRank is not null || p.ClassRank is not null);
+        RankCaption.Visibility = RankHost.Visibility = anyRank ? Visibility.Visible : Visibility.Collapsed;
         BuildList();
         BuildDetail();
     }
@@ -221,7 +262,9 @@ public partial class RecordsWindow : Window
                 .Select(x => (x.Key, x.Sum(y => y.Gain), x.Sum(y => y.Loss), x.Sum(y => y.Events))).OrderBy(x => x.Key).ToList();
             return new Period(list[0].Character, start, start + 86400, list[0].T0, list[^1].T1, list.Sum(p => p.Gain), list.Sum(p => p.Loss),
                 list.Sum(p => p.Events), list.Sum(p => p.Unmatched), "", parties, list.SelectMany(p => p.Kills).DistinctBy(k => (k.Time, k.Kind, k.Delta, k.Server, k.Name)).OrderBy(k => k.Time).ToList(), true,   // records saved before 0.2.13 list a hour's kills in both of its pieces
-                list.Min(p => p.First), list.Max(p => p.Last), IsDay: true, Count: list.Count);
+                list.Min(p => p.First), list.Max(p => p.Last), IsDay: true, Count: list.Count, Id: list[0].Id,
+                AllRank: list.LastOrDefault(p => p.AllRank is not null)?.AllRank, ClassRank: list.LastOrDefault(p => p.ClassRank is not null)?.ClassRank,
+                StartAll: list.FirstOrDefault(p => p.StartAll is not null)?.StartAll, StartClass: list.FirstOrDefault(p => p.StartClass is not null)?.StartClass);
         }).ToList();
 
     private void Pick(int index)
@@ -230,6 +273,7 @@ public partial class RecordsWindow : Window
         _picked = index;
         _bars.Pick(index);
         _total.Pick(index);
+        _rank.Pick(index);
         BuildList();
         BuildDetail();
     }
@@ -322,12 +366,14 @@ public partial class RecordsWindow : Window
                 p.Complete && !p.IsDay ? Res("AccentBrush") : null, top: 1);
             DockPanel.SetDock(net, Dock.Right);
             var row = new DockPanel { Children = { net, title } };
+            var cardBody = new StackPanel { Children = { row, sub } };
+            if (p.RankLine.Length > 0) cardBody.Children.Add(Note("순위 " + p.RankLine, Res("AccentBrush"), top: 1));
             var card = new Border
             {
                 Background = picked ? new SolidColorBrush(Color.FromArgb(0x33, 0x2D, 0xD4, 0xBF)) : Res("TileBrush"), CornerRadius = new CornerRadius(6),
                 BorderBrush = picked ? Res("AccentBrush") : Brushes.Transparent, BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 4), Cursor = Cursors.Hand,
-                Child = new StackPanel { Children = { row, sub } },
+                Child = cardBody,
             };
             card.MouseLeftButtonUp += (_, _) => Pick(index);
             PeriodList.Children.Add(card);
@@ -338,7 +384,7 @@ public partial class RecordsWindow : Window
     {
         Detail.Children.Clear();
         if (_picked < 0 || _picked >= _view.Count) return;
-        var p = _view[_picked];
+        var p = Named(_view[_picked]);
 
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
         head.Children.Add(new TextBlock { Text = p.Label, FontSize = 15, FontWeight = FontWeights.SemiBold });
@@ -363,6 +409,13 @@ public partial class RecordsWindow : Window
         int kills = p.Kills.Count(k => k.Kind == 0), deaths = p.Kills.Count(k => k.Kind == 1), duels = p.Kills.Count(k => k.Kind == 3), monsters = p.Kills.Count(k => k.Kind == 2);
         totals.Children.Add(Tile("처치 · 사망 · 결투", $"{kills} · {deaths} · {duels}" + (monsters > 0 ? $"   (몬스터 {monsters})" : ""), size: 13));
         Detail.Children.Add(totals);
+        if (p.RankLine.Length > 0)
+        {
+            var ranks = new UniformGrid { Columns = 2, Margin = new Thickness(-3, 0, -3, 6) };
+            if (p.AllRank is { } all) ranks.Children.Add(Tile("순위 (ALL)", p.StartAll is { } a0 ? $"{a0:N0}위 → {Period.RankText(all, a0)}" : Period.RankText(all, null), size: 13));
+            if (p.ClassRank is { } cls) ranks.Children.Add(Tile("순위 (직업)", p.StartClass is { } c0 ? $"{c0:N0}위 → {Period.RankText(cls, c0)}" : Period.RankText(cls, null), size: 13));
+            Detail.Children.Add(ranks);
+        }
 
         // party sizes: how the gain of this period splits (a bar per size)
         if (p.Parties.Count > 0)

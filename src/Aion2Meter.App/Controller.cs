@@ -669,14 +669,15 @@ public sealed class Controller : IDisposable
     /// </summary>
     private void ToggleAimedInfo()
     {
-        if (_targets.AimedPlayer is not { } who)
-        {
-            _overlay.ShowBossBanner("플레이어를 조준한 뒤에 눌러 주세요 (몬스터이거나 상대의 이름을 아직 모릅니다)");
-            return;
-        }
-        if (CharacterInfoWindow.IsShowing(who.Name, who.Server))
+        var aimed = _targets.AimedPlayer;
+        if (CharacterInfoWindow.IsOpen && (aimed is null || CharacterInfoWindow.IsShowing(aimed.Value.Name, aimed.Value.Server)))   // pressed again: closes it, also when I aim at nothing (or at a monster) by now
         {
             CharacterInfoWindow.CloseOpen();
+            return;
+        }
+        if (aimed is not { } who)
+        {
+            _overlay.ShowBossBanner("플레이어를 조준한 뒤에 눌러 주세요 (몬스터이거나 상대의 이름을 아직 모릅니다)");
             return;
         }
         var now = DateTimeOffset.UtcNow;
@@ -986,7 +987,7 @@ public sealed class Controller : IDisposable
         _overlay.ShowBossBanner(alert.Text);
         if (!ShowOverlays) _tray?.ShowBalloonTip(8000, "필드보스", alert.Text, Forms.ToolTipIcon.Info);
         if (!Settings.BossSound) return;
-        BossSound.Play(alert.MinutesBefore <= 1 ? 2 : 1, Settings.BossVolume);   // the last-minute alert rings twice
+        BossSound.Play(1, Settings.BossVolume);   // every alert rings once
     }
 
 

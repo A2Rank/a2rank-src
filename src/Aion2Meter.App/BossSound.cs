@@ -54,7 +54,7 @@ internal static class BossSound
         }
     }
 
-    /// <summary>Plays the chime (twice for the last-minute alert); a sound problem never stops the app.</summary>
+    /// <summary>Plays the chime (<paramref name="times"/> times, one by default);a sound problem never stops the app.</summary>
     public static void Play(int times = 1, int volume = 70)
     {
         try

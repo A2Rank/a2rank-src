@@ -55,6 +55,9 @@ public partial class CharacterInfoWindow : Window
     /// <summary>The window shows this character now.</summary>
     public static bool IsShowing(string name, int server) => _open is { IsLoaded: true } w && w._name == name && w._server == server;
 
+    /// <summary>The window is open (for whoever).</summary>
+    public static bool IsOpen => _open is { IsLoaded: true };
+
     public static void CloseOpen() => _open?.Close();
 
     /// <summary>The window as a normal one: its place and size, kept inside the screens (a monitor may be gone since).</summary>

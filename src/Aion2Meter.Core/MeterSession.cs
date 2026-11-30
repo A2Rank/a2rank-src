@@ -23,10 +23,9 @@ public sealed class MeterSession
         _store = store;
         _pinThreshold = pinThreshold;
         Mode = mode;
-        if (int.TryParse(store.Get(RankingOffsetKey), NumberStyles.Integer, CultureInfo.InvariantCulture, out int saved))
-            RankingOffset = saved;
         // Until the game says who I am, assume the character played last.
         Character = CharacterKey.Parse(store.Get(CharacterKeyName));
+        RankingOffset = LoadOffset();
         if (Character is not null) Matcher.SetSelf(Character.Name, Servers.RaceOf(Character.Server), Character.Server);
         (Buckets, Kills) = Load(now);
         Rank = LoadRank();
@@ -69,6 +68,16 @@ public sealed class MeterSession
     public event Action? Changed;
 
     private string CharacterId => Character?.Id ?? "";
+    private static string OffsetKeyOf(int server) => RankingOffsetKey + ":" + server;
+
+    /// <summary>The reset second of the hour learned on the server of the character being played; else the last one learned anywhere (the servers reset a few seconds apart: 12:56, 13:04, 13:05).</summary>
+    private int? LoadOffset()
+    {
+        foreach (var key in Character is { Server: not 0 } c ? new[] { OffsetKeyOf(c.Server), RankingOffsetKey } : [RankingOffsetKey])
+            if (int.TryParse(_store.Get(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out int saved)) return saved;
+        return null;
+    }
+
     private int CurrentOffset => Mode == ResetMode.RankingReset ? RankingOffset ?? 0 : 0;
 
     public void Start(DateTimeOffset now)
@@ -396,6 +405,7 @@ public sealed class MeterSession
         _windows.CloseCurrent(now);
         FlushWindows(now, force: true); // what the old character counted so far is the old character's
         Character = key;
+        RankingOffset = LoadOffset();   // the reset second of this character's server (the servers differ by a few seconds)
         Points.Reset(RememberedTotal(key)); // never diff one character's total against another's
         (Buckets, Kills) = Load(now);
         Rank = LoadRank();
@@ -454,6 +464,8 @@ public sealed class MeterSession
             if (me is null) return;
         }
         var asOf = m.Deadline - BucketBook.Length;
+        // kept per reset for "내 기록" (the rank at the end of the period that ended then); the game sends it on its own each hour, not only when the ranking window is opened
+        _store.SetPeriodRank(Character.Id, asOf.ToUnixTimeSeconds(), m.Filter == 0 ? (int)me.Rank : null, m.Filter != 0 ? (int)me.Rank : null);
         var r = saved ?? new RankStanding(RankingId(me), null, null, null, null, null, asOf);
         r = r with { RankingId = RankingId(me), AsOf = asOf > r.AsOf ? asOf : r.AsOf };
         r = m.Filter == 0
@@ -532,7 +544,8 @@ public sealed class MeterSession
         int offset = BucketBook.Normalize(m.Deadline.ToUnixTimeSeconds());
         if (RankingOffset is int saved && CircularDistance(saved, offset) <= OffsetJitterSeconds) return;
         RankingOffset = offset;
-        _store.Set(RankingOffsetKey, offset.ToString(CultureInfo.InvariantCulture));
+        _store.Set(RankingOffsetKey, offset.ToString(CultureInfo.InvariantCulture));   // (also kept without a server: what a server never heard of starts with)
+        if (Character is { Server: not 0 } mine) _store.Set(OffsetKeyOf(mine.Server), offset.ToString(CultureInfo.InvariantCulture));
         _windows.SetOffset(offset, time);
         if (Mode == ResetMode.RankingReset) Buckets.SetOffset(offset, time);
         Changed?.Invoke();

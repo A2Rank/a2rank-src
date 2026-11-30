@@ -53,6 +53,17 @@ public class TargetTests
     }
 
     [Fact]
+    public void AClickWhoseEchoComesFirstStillRingsOnce()
+    {
+        // 2026-11-30 01:07:56.742 (recording): 35 38 and 34 38 of the same click arrive in the same millisecond, the 35 38 first
+        var w = new TargetWatcher();
+        Obs(w, Cleric(), 0);
+        Assert.Equal((17, "ABCDE"), Seen(Obs(w, Echo(27341), 1)));
+        Assert.Null(Obs(w, Select(27341), 1));                            // the same click: no second ring
+        Assert.Equal((17, "ABCDE"), Seen(Obs(w, Select(27341), 3)));      // clicked again later: rings again
+    }
+
+    [Fact]
     public void TheGameAimingForMeRingsOnceForANewEntity()
     {
         var w = new TargetWatcher();

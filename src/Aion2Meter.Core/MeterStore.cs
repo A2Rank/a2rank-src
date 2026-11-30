@@ -52,6 +52,9 @@ public sealed class MeterStore : IDisposable
             CREATE TABLE IF NOT EXISTS unmatched (
                 id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', time_ms INTEGER NOT NULL, delta INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            -- my ranks (ALL, class) at the game's ranking resets, for "내 기록" (kept on this PC only: never part of what is sent)
+            CREATE TABLE IF NOT EXISTS period_ranks (
+                character TEXT NOT NULL, at_s INTEGER NOT NULL, all_rank INTEGER, class_rank INTEGER, PRIMARY KEY (character, at_s));
             -- an earlier development build kept window records in "windows" (one per start); they are made again as window_records
             DROP TABLE IF EXISTS windows;
             CREATE TABLE IF NOT EXISTS window_records (
@@ -124,6 +127,16 @@ public sealed class MeterStore : IDisposable
                 Parties = Bucket.DecodeParties(r.GetString(7)),
             });
 
+    /// <summary>My rank of ALL and/or of my class at a ranking reset (unix seconds); a null leaves what is stored.</summary>
+    public void SetPeriodRank(string character, long atSeconds, int? allRank, int? classRank) =>
+        Execute("INSERT INTO period_ranks (character, at_s, all_rank, class_rank) VALUES ($0, $1, $2, $3) ON CONFLICT (character, at_s) DO UPDATE SET all_rank = COALESCE($2, all_rank), class_rank = COALESCE($3, class_rank)",
+            [character, atSeconds, allRank is { } a ? a : DBNull.Value, classRank is { } c ? c : DBNull.Value]);
+
+    /// <summary>The ranks kept for a character, by the reset they belong to (unix seconds), oldest first.</summary>
+    public List<(long At, int? All, int? Class)> PeriodRanks(string character) =>
+        Query("SELECT at_s, all_rank, class_rank FROM period_ranks WHERE character = $0 ORDER BY at_s", [character],
+            r => (r.GetInt64(0), r.IsDBNull(1) ? (int?)null : r.GetInt32(1), r.IsDBNull(2) ? (int?)null : r.GetInt32(2)));
+
     public List<Bucket> BucketsOnDay(string character, DateOnly day) => Buckets(character, Kst.DayStart(day), Kst.DayStart(day.AddDays(1)));
 
     /// <summary>Periods of every character that ended in (<paramref name="after"/>, <paramref name="until"/>], by end time.</summary>
@@ -148,9 +161,12 @@ public sealed class MeterStore : IDisposable
              k.Attackers is { Count: > 0 } a ? System.Text.Json.JsonSerializer.Serialize(a) : "",
              k.Damage?.DealtHow?.Encode() ?? "", k.Damage?.ReceivedHow?.Encode() ?? "", SkillDamage.Encode(k.Damage?.HealBySkill), k.Class]);
 
-    public List<KillRecord> KillsSince(string character, DateTimeOffset since) =>
-        Query("SELECT kind, name, server, race, delta, time_ms, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class FROM kills WHERE character = $0 AND time_ms >= $1 ORDER BY time_ms, id",
-            [character, Ms(since)],
+    public List<KillRecord> KillsSince(string character, DateTimeOffset since) => KillsBetween(character, since, null);
+
+    /// <summary>The character's kills in [<paramref name="since"/>, <paramref name="until"/>) (no upper limit when null), oldest first.</summary>
+    public List<KillRecord> KillsBetween(string character, DateTimeOffset since, DateTimeOffset? until) =>
+        Query("SELECT kind, name, server, race, delta, time_ms, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class FROM kills WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 ORDER BY time_ms, id",
+            [character, Ms(since), until is { } u ? Ms(u) : long.MaxValue],
             r => new KillRecord((KillKind)r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt64(4), Time(r.GetInt64(5)),
                 Damage: r.GetInt64(6) == 0 && r.GetInt64(7) == 0
                     ? null

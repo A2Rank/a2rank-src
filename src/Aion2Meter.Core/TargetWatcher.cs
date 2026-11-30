@@ -16,6 +16,7 @@ public sealed class TargetWatcher
 {
     private const int MaxKnown = 20000;
     private static readonly TimeSpan EchoWindow = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SameClick = TimeSpan.FromMilliseconds(200);
     private readonly object _lock = new();
     private readonly Dictionary<ushort, TargetedPlayer> _known = [];
     private readonly Dictionary<uint, DateTimeOffset> _recent = [];
@@ -104,6 +105,7 @@ public sealed class TargetWatcher
                         if (m.RawId == _current) return null;                                                          // repeated while I fight it
                         if (_recent.TryGetValue(m.RawId, out var last) && time - last < EchoWindow) return null;      // the echo of a click or a clear
                     }
+                    else if (m.RawId == _current && _recent.TryGetValue(m.RawId, out var set) && time - set < SameClick) return null;   // the click's 35 38 came first (same millisecond) and rang already: its 34 38 is the same click
                     _current = m.RawId;
                     if (_recent.Count > 64) _recent.Clear();
                     _recent[m.RawId] = time;

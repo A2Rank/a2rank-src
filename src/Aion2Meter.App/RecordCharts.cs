@@ -9,12 +9,17 @@ namespace Aion2Meter.App;
 /// <summary>One counted period of "내 기록" as the window and its charts use it.</summary>
 internal sealed record Period(string Character, long Start, long End, ulong T0, ulong T1, long Gain, long Loss, int Events, long Unmatched,
     string Flags, List<(int Size, long Gain, long Loss, int Events)> Parties, List<PeriodKill> Kills, bool Complete, long First, long Last,
-    bool IsDay = false, int Count = 1)
+    bool IsDay = false, int Count = 1, string Id = "", int? AllRank = null, int? ClassRank = null, int? StartAll = null, int? StartClass = null)
 {
     /// <summary>"10-14 12:18 ~ 13:10" for a period, "10-14 (수)" for a day (the periods of one Korean-time day added up).</summary>
     public string Label => IsDay ? $"{StartTime:MM-dd} ({StartTime:ddd})" : $"{StartTime:MM-dd HH:mm} ~ {EndTime:HH:mm}";
 
     public long Net => Gain - Loss;
+
+    /// <summary>"ALL 95위 ▲3 · 직업 12위 ▼1": the rank at the end of the period and how far it moved (▲ = a higher rank, a smaller number); empty when no rank was known.</summary>
+    public string RankLine => string.Join(" · ", new[] { AllRank is { } a ? "ALL " + RankText(a, StartAll) : null, ClassRank is { } c ? "직업 " + RankText(c, StartClass) : null }.Where(x => x is not null));
+
+    public static string RankText(int now, int? before) => $"{now:N0}위" + (before is not { } b ? "" : b == now ? " –" : b > now ? $" ▲{b - now:N0}" : $" ▼{now - b:N0}");
     public DateTimeOffset StartTime => Kst.Of(DateTimeOffset.FromUnixTimeSeconds(Start));
     public DateTimeOffset EndTime => Kst.Of(DateTimeOffset.FromUnixTimeSeconds(End));
 }
@@ -109,7 +114,7 @@ internal abstract class PeriodChart : FrameworkElement
     protected static string Describe(Period p) =>
         p.Label + (p.IsDay ? $" · 구간 {p.Count}개" : p.Complete ? "" : " (일부 집계)") +
         $"\n순증 {Fmt.Signed(p.Net)}  (획득 {Fmt.Signed(p.Gain)} · 손실 {(p.Loss == 0 ? "0" : "-" + p.Loss.ToString("N0"))})" +
-        $"\n총 {p.T0:N0} → {p.T1:N0}\n처치·사망 {p.Kills.Count(k => k.Kind is 0 or 1 or 3)}건";
+        $"\n총 {p.T0:N0} → {p.T1:N0}\n처치·사망 {p.Kills.Count(k => k.Kind is 0 or 1 or 3)}건" + (p.RankLine.Length > 0 ? "\n순위 " + p.RankLine : "");
 }
 
 /// <summary>Points gained (up, green) and lost (down, red) in each period; periods that were cut short are paler.</summary>
@@ -202,6 +207,45 @@ internal sealed class TotalChart : PeriodChart
         dc.DrawGeometry(null, new Pen(accent, 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, line);
         for (int i = 0; i < data.Count; i++)
             dc.DrawEllipse(i == Picked ? Res("TextBrush") : accent, null, new Point(Right(i), Y(data[i].T1)), i == Picked ? 4.5 : 2.8, i == Picked ? 4.5 : 2.8);
+        TimeLabels(dc);
+    }
+}
+
+/// <summary>My rank (ALL and class) at the end of each period: a higher rank (a smaller number) is higher up; each line has its own scale because the two ranks are far apart.</summary>
+internal sealed class RankChart : PeriodChart
+{
+    protected override void OnRender(DrawingContext dc)
+    {
+        Background(dc);
+        var data = Data;
+        if (data.Count == 0) return;
+        double plotH = PlotHeight, top = TopMargin + 14;   // (the top line of the plot holds the legend)
+        double span = Math.Max(1, plotH - 14);
+        PickedBand(dc);
+        var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)), 1);
+        dc.DrawLine(grid, new Point(LeftMargin, TopMargin + plotH), new Point(ActualWidth - RightMargin, TopMargin + plotH));
+        double legend = LeftMargin;
+        foreach (var (label, brush, pick) in new (string, Brush, Func<Period, int?>)[] { ("ALL", Res("AccentBrush"), p => p.AllRank), ("직업", Res("WaitBrush"), p => p.ClassRank) })
+        {
+            var ranks = data.Select(pick).ToList();
+            var known = ranks.Where(r => r is not null).Select(r => r!.Value).ToList();
+            if (known.Count == 0) continue;
+            int best = known.Min(), worst = known.Max();
+            string text = best == worst ? $"{label} {best:N0}위" : $"{label} {best:N0}~{worst:N0}위";
+            Text(dc, text, legend, TopMargin - 2, brush, 10);
+            legend += 14 + text.Length * 9;
+            double Y(int rank) => top + (worst == best ? span / 2 : (rank - best) / (double)(worst - best) * span);   // the best rank on top
+            var pen = new Pen(brush, 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            Point? before = null;
+            for (int i = 0; i < ranks.Count; i++)
+            {
+                if (ranks[i] is not { } r) { before = null; continue; }   // (a period without a known rank breaks the line)
+                var at = new Point(LeftMargin + Slot * (i + 0.5), Y(r));
+                if (before is { } b) dc.DrawLine(pen, b, at);
+                dc.DrawEllipse(i == Picked ? Res("TextBrush") : brush, null, at, i == Picked ? 4.5 : 2.8, i == Picked ? 4.5 : 2.8);
+                before = at;
+            }
+        }
         TimeLabels(dc);
     }
 }

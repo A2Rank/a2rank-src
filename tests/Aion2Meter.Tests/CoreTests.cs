@@ -279,9 +279,46 @@ public class CoreTests
         // A class list: someone else named 아라 (other id) must not be taken for me.
         s.Handle(Msg(new RankingMessage(true, 8, [Row(1, 1, "딜해"), Row(5, 99, "아라"), Row(23, 14417, "아라")], deadline, 3036), At(3)));
         Assert.Equal((167, 23, 3036, 8), (s.Rank.AllRank, s.Rank.ClassRank, s.Rank.ClassTotal, s.Rank.ClassFilter));
+        // the ranks are kept per reset for "내 기록": the ALL rank from the first message and the class rank from the second land on the same reset
+        Assert.Equal([(At(13, 54).ToUnixTimeSeconds(), (int?)167, (int?)23)], store.PeriodRanks(s.Character!.Id));
 
         var restarted = new MeterSession(store, ResetMode.OnTheHour, 3, At(4));
         Assert.Equal(23, restarted.Rank!.ClassRank);
+    }
+
+    [Fact]
+    public void Each_server_keeps_its_own_reset_second()
+    {
+        // 2026-11-30: the servers reset the ranking a few seconds apart (1007 at 12:56, 1019 at 13:04, 2003 at 13:05); a player of two servers must not cut hours at every switch
+        string path = Path.Combine(Path.GetTempPath(), $"aion2meter-test-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var store = new MeterStore(path))
+            {
+                var s = new MeterSession(store, ResetMode.RankingReset, 3, At(0));
+                s.Start(At(0));
+                s.Handle(Msg(new EnterWorldMessage(13313, "아라", 1019), At(1)));
+                s.Handle(Msg(Ranking("아라", At(13, 4).AddHours(1)), At(2)));
+                Assert.Equal(13 * 60 + 4, s.RankingOffset);
+
+                s.Handle(Msg(new EnterWorldMessage(13314, "다른", 1007), At(3)));
+                s.Handle(Msg(Ranking("다른", At(12, 56).AddHours(1)), At(4)));
+                Assert.Equal(12 * 60 + 56, s.RankingOffset);
+
+                s.Handle(Msg(new EnterWorldMessage(13313, "아라", 1019), At(5)));
+                Assert.Equal(13 * 60 + 4, s.RankingOffset);           // back on 1019: its own second, not the one of 1007
+            }
+            using (var store = new MeterStore(path))
+            {
+                var s = new MeterSession(store, ResetMode.RankingReset, 3, At(10));
+                Assert.Equal(13 * 60 + 4, s.RankingOffset);            // the character played last (아라, 1019) after a restart
+            }
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
     }
 
     [Fact]
