@@ -35,6 +35,9 @@ public partial class SettingsWindow : Window
         SnapToEdges.IsChecked = s.SnapToEdges;
         PassthroughMainOnly.IsChecked = s.PassthroughMainOnly;
         ShowNextEvent.IsChecked = s.ShowNextEvent;
+        ShowAbyss.IsChecked = s.ShowAbyss;
+        AbyssInRecords.IsChecked = s.AbyssInRecords;
+        (s.KillListByAbyss ? KillBasisAbyss : KillBasisRank).IsChecked = true;
         ScheduleConsent.IsChecked = s.ScheduleConsent;
         ArtifactAlert.IsChecked = s.ArtifactAlert;
         FullMode.IsChecked = !s.LightMode;
@@ -61,6 +64,7 @@ public partial class SettingsWindow : Window
         LivePerfectBlock.IsChecked = s.LivePerfectBlock;
         LiveImmune.IsChecked = s.LiveImmune;
         LiveRegen.IsChecked = s.LiveRegen;
+        ShowLiveRx(s);
         LiveRowsText.Text = s.LiveRows.ToString();
         LiveHoldSlider.Value = Math.Clamp(s.LiveHoldSeconds, 5, 300);
         LiveHoldText.Text = $"{LiveHoldSlider.Value:0}초";
@@ -166,6 +170,7 @@ public partial class SettingsWindow : Window
         LivePerfectBlock.IsChecked = c.Settings.LivePerfectBlock;
         LiveImmune.IsChecked = c.Settings.LiveImmune;
         LiveRegen.IsChecked = c.Settings.LiveRegen;
+        ShowLiveRx(c.Settings);
         MeasureButton.Content = c.Session.Measuring ? "측정 중지" : "측정 시작";
         CaptureStatus.Text = c.StatusText(now);
         NpcapLink.Visibility = c.CaptureProblem is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -625,6 +630,22 @@ public partial class SettingsWindow : Window
         _controller.SettingsChanged();
     }
 
+    /// <summary>Fills the rates of the line of what I took, and shows them only when they are not the same as the other line's (the caption of the first set says which line it is).</summary>
+    private void ShowLiveRx(AppSettings s)
+    {
+        LiveRatesSame.IsChecked = s.LiveRatesSame;
+        // same: the second set shows (greyed) what the first one has; apart: it has its own
+        var shown = s.LiveRatesSame ? RateOptions.Names.Where(n => Chosen(s.LiveDealtRates, n)) : s.LiveReceivedRates;
+        foreach (var box in LiveRxPanel.Children.OfType<CheckBox>()) box.IsChecked = shown.Contains((string)box.Tag);
+        LiveRxPanel.IsEnabled = !s.LiveRatesSame;
+    }
+
+    private static bool Chosen(RateOptions r, string name) => name switch
+    {
+        "Crit" => r.Crit, "Back" => r.Back, "Smash" => r.Smash, "Block" => r.Block, "Dodge" => r.Dodge, "Front" => r.Front,
+        "Perfect" => r.Perfect, "Multi" => r.Multi, "PerfectBlock" => r.PerfectBlock, "Immune" => r.Immune, _ => r.Regen,
+    };
+
     private void OnChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -642,6 +663,9 @@ public partial class SettingsWindow : Window
         (s.ShowAllGoal, s.ShowClassGoal) = (ShowAllGoal.IsChecked == true, ShowClassGoal.IsChecked == true);
         GoalAllRank.IsEnabled = s.ShowAllGoal;
         GoalClassRank.IsEnabled = s.ShowClassGoal;
+        s.ShowAbyss = ShowAbyss.IsChecked == true;
+        s.AbyssInRecords = AbyssInRecords.IsChecked == true;
+        s.KillListByAbyss = KillBasisAbyss.IsChecked == true;
         s.KillListDocked = DockKillList.IsChecked == true;
         s.ShowLive = ShowLive.IsChecked == true;
         s.LiveTotals = LiveTotals.IsChecked == true;
@@ -660,6 +684,9 @@ public partial class SettingsWindow : Window
         s.LivePerfectBlock = LivePerfectBlock.IsChecked == true;
         s.LiveImmune = LiveImmune.IsChecked == true;
         s.LiveRegen = LiveRegen.IsChecked == true;
+        s.LiveRatesSame = LiveRatesSame.IsChecked == true;
+        if (!s.LiveRatesSame) s.LiveReceivedRates = [.. LiveRxPanel.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => (string)x.Tag)];
+        ShowLiveRx(s);
         s.Hotkeys = Hotkeys.IsChecked == true;
         _controller.SettingsChanged();
     }

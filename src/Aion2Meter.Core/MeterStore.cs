@@ -46,6 +46,13 @@ public sealed class MeterStore : IDisposable
             CREATE TABLE IF NOT EXISTS buckets (
                 id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
                 gain INTEGER NOT NULL, loss INTEGER NOT NULL, events INTEGER NOT NULL, partial INTEGER NOT NULL);
+            -- the Abyss points gained per period (same shape as buckets; kept apart: the lists of characters and of sent periods read buckets)
+            CREATE TABLE IF NOT EXISTS abyss_buckets (
+                id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
+                gain INTEGER NOT NULL, loss INTEGER NOT NULL, events INTEGER NOT NULL, partial INTEGER NOT NULL);
+            -- every gain of Abyss points with the zone it was earned in (AbyssZone), for "내 기록"
+            CREATE TABLE IF NOT EXISTS abyss_gains (
+                id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', time_ms INTEGER NOT NULL, amount INTEGER NOT NULL, zone INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS kills (
                 id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', time_ms INTEGER NOT NULL, kind INTEGER NOT NULL,
                 name TEXT NOT NULL, server INTEGER NOT NULL, race INTEGER NOT NULL, delta INTEGER NOT NULL);
@@ -90,12 +97,18 @@ public sealed class MeterStore : IDisposable
                 Execute($"ALTER TABLE kills ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
         // ... and the class of the other player (PlayerClass code, 0 = not known).
         if (!killColumns.Contains("class")) Execute("ALTER TABLE kills ADD COLUMN class INTEGER NOT NULL DEFAULT 0");
+        // ... and the Abyss points that came with it and where they were earned (AbyssZone).
+        foreach (var column in new[] { "abyss", "zone" })
+            if (!killColumns.Contains(column))
+                Execute($"ALTER TABLE kills ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0");
         // Development builds stored the name alone for a while: server not known.
-        foreach (var table in new[] { "buckets", "kills", "unmatched" })
+        foreach (var table in new[] { "buckets", "abyss_buckets", "abyss_gains", "kills", "unmatched" })
             Execute($"UPDATE {table} SET character = '0:' || character WHERE character <> '' AND character NOT LIKE '%:%'");
         Execute("""
             CREATE INDEX IF NOT EXISTS buckets_character_start ON buckets (character, start_ms);
             CREATE INDEX IF NOT EXISTS buckets_end ON buckets (end_ms);
+            CREATE INDEX IF NOT EXISTS abyss_buckets_character_start ON abyss_buckets (character, start_ms);
+            CREATE INDEX IF NOT EXISTS abyss_gains_character_time ON abyss_gains (character, time_ms);
             CREATE INDEX IF NOT EXISTS kills_character_time ON kills (character, time_ms);
             CREATE INDEX IF NOT EXISTS unmatched_character_time ON unmatched (character, time_ms);
             """);
@@ -116,6 +129,35 @@ public sealed class MeterStore : IDisposable
         else
             Execute("UPDATE buckets SET character = $0, start_ms = $1, end_ms = $2, gain = $3, loss = $4, events = $5, partial = $6, parties = $7 WHERE id = $8", [.. values, b.Id]);
     }
+
+    public void AddAbyssGain(string character, AbyssGain g) =>
+        Execute("INSERT INTO abyss_gains (character, time_ms, amount, zone) VALUES ($0, $1, $2, $3)", [character, Ms(g.Time), g.Amount, (int)g.Zone]);
+
+    /// <summary>The Abyss points a character gained in [<paramref name="from"/>, <paramref name="to"/>), by where they were earned.</summary>
+    public (long Abyss, long Sigong, long Unknown) AbyssGainSums(string character, DateTimeOffset from, DateTimeOffset to)
+    {
+        var rows = Query("SELECT zone, SUM(amount) FROM abyss_gains WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 GROUP BY zone", [character, Ms(from), Ms(to)], r => ((AbyssZone)r.GetInt32(0), r.GetInt64(1)));
+        long Of(AbyssZone z) => rows.Where(x => x.Item1 == z).Sum(x => x.Item2);
+        return (Of(AbyssZone.Abyss), Of(AbyssZone.Sigong), Of(AbyssZone.Unknown));
+    }
+
+    public void SaveAbyssBucket(string character, Bucket b)
+    {
+        var values = new object[] { character, Ms(b.Start), Ms(b.End), b.Gain, b.Loss, b.Events, b.Partial ? 1 : 0 };
+        if (b.Id == 0)
+            b.Id = (long)Scalar("INSERT INTO abyss_buckets (character, start_ms, end_ms, gain, loss, events, partial) VALUES ($0, $1, $2, $3, $4, $5, $6) RETURNING id", values)!;
+        else
+            Execute("UPDATE abyss_buckets SET character = $0, start_ms = $1, end_ms = $2, gain = $3, loss = $4, events = $5, partial = $6 WHERE id = $7", [.. values, b.Id]);
+    }
+
+    /// <summary>The character's Abyss point periods that started in [<paramref name="from"/>, <paramref name="to"/>), oldest first.</summary>
+    public List<Bucket> AbyssBuckets(string character, DateTimeOffset from, DateTimeOffset to) =>
+        Query("SELECT id, start_ms, end_ms, gain, loss, events, partial FROM abyss_buckets WHERE character = $0 AND start_ms >= $1 AND start_ms < $2 ORDER BY start_ms, id",
+            [character, Ms(from), Ms(to)], r => new Bucket
+            {
+                Id = r.GetInt64(0), Start = Time(r.GetInt64(1)), End = Time(r.GetInt64(2)),
+                Gain = r.GetInt64(3), Loss = r.GetInt64(4), Events = r.GetInt32(5), Partial = r.GetInt64(6) != 0,
+            });
 
     /// <summary>The character's periods that started in [<paramref name="from"/>, <paramref name="to"/>), oldest first.</summary>
     public List<Bucket> Buckets(string character, DateTimeOffset from, DateTimeOffset to) =>
@@ -154,18 +196,18 @@ public sealed class MeterStore : IDisposable
         Query("SELECT character FROM buckets GROUP BY character ORDER BY MAX(start_ms) DESC", [], r => r.GetString(0));
 
     public void AddKill(string character, KillRecord k) =>
-        Execute("INSERT INTO kills (character, time_ms, kind, name, server, race, delta, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class) VALUES ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+        Execute("INSERT INTO kills (character, time_ms, kind, name, server, race, delta, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class, abyss, zone) VALUES ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
             [character, Ms(k.Time), (int)k.Kind, k.Name, k.Server, k.Race, k.Delta,
              k.Damage?.Dealt ?? 0, k.Damage?.Received ?? 0, k.Damage?.DealtHits ?? 0, k.Damage?.ReceivedHits ?? 0,
              SkillDamage.Encode(k.Damage?.DealtBySkill), SkillDamage.Encode(k.Damage?.ReceivedBySkill),
              k.Attackers is { Count: > 0 } a ? System.Text.Json.JsonSerializer.Serialize(a) : "",
-             k.Damage?.DealtHow?.Encode() ?? "", k.Damage?.ReceivedHow?.Encode() ?? "", SkillDamage.Encode(k.Damage?.HealBySkill), k.Class]);
+             k.Damage?.DealtHow?.Encode() ?? "", k.Damage?.ReceivedHow?.Encode() ?? "", SkillDamage.Encode(k.Damage?.HealBySkill), k.Class, k.Abyss, (int)k.Zone]);
 
     public List<KillRecord> KillsSince(string character, DateTimeOffset since) => KillsBetween(character, since, null);
 
     /// <summary>The character's kills in [<paramref name="since"/>, <paramref name="until"/>) (no upper limit when null), oldest first.</summary>
     public List<KillRecord> KillsBetween(string character, DateTimeOffset since, DateTimeOffset? until) =>
-        Query("SELECT kind, name, server, race, delta, time_ms, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class FROM kills WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 ORDER BY time_ms, id",
+        Query("SELECT kind, name, server, race, delta, time_ms, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class, abyss, zone FROM kills WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 ORDER BY time_ms, id",
             [character, Ms(since), until is { } u ? Ms(u) : long.MaxValue],
             r => new KillRecord((KillKind)r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt64(4), Time(r.GetInt64(5)),
                 Damage: r.GetInt64(6) == 0 && r.GetInt64(7) == 0
@@ -173,7 +215,7 @@ public sealed class MeterStore : IDisposable
                     : new DamageStats(r.GetInt64(6), r.GetInt64(7), r.GetInt32(8), r.GetInt32(9),
                         SkillDamage.Decode(r.GetString(10)), SkillDamage.Decode(r.GetString(11)),
                         HitStats.Decode(r.GetString(13)), HitStats.Decode(r.GetString(14)), SkillDamage.Decode(r.GetString(15))),
-                Attackers: DecodeAttackers(r.GetString(12)), Class: r.GetInt32(16)));
+                Attackers: DecodeAttackers(r.GetString(12)), Class: r.GetInt32(16), Abyss: r.GetInt64(17), Zone: (AbyssZone)r.GetInt32(18)));
 
     private static IReadOnlyList<AttackerDamage>? DecodeAttackers(string json)
     {
@@ -192,14 +234,14 @@ public sealed class MeterStore : IDisposable
     /// <summary>Records made before the character was known become <paramref name="character"/>'s.</summary>
     public void ClaimUnassigned(string character)
     {
-        foreach (var table in new[] { "buckets", "kills", "unmatched" })
+        foreach (var table in new[] { "buckets", "abyss_buckets", "abyss_gains", "kills", "unmatched" })
             Execute($"UPDATE {table} SET character = $0 WHERE character = ''", [character]);
     }
 
     /// <summary>Records saved under <paramref name="from"/> (e.g. before the server was known) become <paramref name="to"/>'s.</summary>
     public void RenameCharacter(string from, string to)
     {
-        foreach (var table in new[] { "buckets", "kills", "unmatched" })
+        foreach (var table in new[] { "buckets", "abyss_buckets", "abyss_gains", "kills", "unmatched" })
             Execute($"UPDATE {table} SET character = $1 WHERE character = $0", [from, to]);
         Execute("UPDATE OR IGNORE state SET key = $1 WHERE key = $0", ["total:" + from, "total:" + to]);
     }
@@ -247,6 +289,7 @@ public sealed class MeterStore : IDisposable
         long ms = Ms(before);
         int kills = ExecuteCount("DELETE FROM kills WHERE time_ms < $0", [ms]);
         ExecuteCount("DELETE FROM unmatched WHERE time_ms < $0", [ms]);
+        ExecuteCount("DELETE FROM abyss_gains WHERE time_ms < $0", [ms]);
         int windows = ExecuteCount("DELETE FROM window_records WHERE end_ms < $0", [ms]);
         return (kills, windows);
     }

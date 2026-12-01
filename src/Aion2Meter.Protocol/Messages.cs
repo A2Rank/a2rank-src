@@ -10,6 +10,15 @@ public abstract record GameMessage;
 /// <summary>73 E2: my total rank points.</summary>
 public sealed record PointMessage(ulong Total) : GameMessage;
 
+/// <summary>
+/// How many of an item (a currency) I hold: 1B 56 (one item, when it changes) or the list of 11 56 (all items, when I enter; only the Abyss points are read from it, <see cref="Listed"/>).
+/// </summary>
+public sealed record ItemCountMessage(uint Item, uint Count, bool Listed = false) : GameMessage
+{
+    /// <summary>The item number of the Abyss points (the currencies are 0x377033NN: 0x21 is 키나).</summary>
+    public const uint AbyssPoints = 0x37703323;
+}
+
 /// <summary>04 8D: a death seen nearby. Name/guild/race/server are the killer's.</summary>
 public sealed record DeathMessage(uint Victim, uint Killer, ushort KillerServer, string KillerName, int KillerRace, bool Pvp) : GameMessage;
 
@@ -154,6 +163,8 @@ public static class MessageParser
             return (m[0], m[1]) switch
             {
                 (0x73, 0xE2) => ParsePoint(m),
+                (0x1B, 0x56) => ParseItemCount(m),
+                (0x11, 0x56) => ParseItemList(m),
                 (0x04, 0x8D) => ParseDeath(m),
                 (0x04, 0x38) => (GameMessage?)ParseDamage(m) ?? ParseDodge(m),
                 (0x45, 0x36) => ParseIdentity(m),
@@ -223,6 +234,23 @@ public static class MessageParser
             entries.Add((BinaryPrimitives.ReadUInt32LittleEndian(m[(pos + 1)..]), last, next));
         }
         return entries.Count == 0 ? null : new EventScheduleMessage(entries);
+    }
+
+    /// <summary>1B 56 (43 bytes): 01 01 00, u32 (slot), 00, u16, 00, u32 item, u32 count now (the new total, also when it went down), ... (2026-12-01).</summary>
+    private static ItemCountMessage? ParseItemCount(ReadOnlySpan<byte> m) =>
+        m.Length == 43 && m[2] == 1 && m[3] == 1 && m[4] == 0
+            ? new ItemCountMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[13..]), BinaryPrimitives.ReadUInt32LittleEndian(m[17..]))
+            : null;
+
+    /// <summary>11 56 (the items I carry, several KB): only the Abyss points are looked for, as the item number followed by the count.</summary>
+    private static ItemCountMessage? ParseItemList(ReadOnlySpan<byte> m)
+    {
+        Span<byte> item = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(item, ItemCountMessage.AbyssPoints);
+        for (int i = 8; i + 8 <= m.Length; i++)
+            if (m[i - 1] == 0 && m[i..].StartsWith(item))
+                return new ItemCountMessage(ItemCountMessage.AbyssPoints, BinaryPrimitives.ReadUInt32LittleEndian(m[(i + 4)..]), Listed: true);
+        return null;
     }
 
     private static PointMessage? ParsePoint(ReadOnlySpan<byte> m) =>

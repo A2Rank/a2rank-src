@@ -104,6 +104,7 @@ public partial class KillListWindow : Window
 
     private HourlyKillList? _shown;
     private int _shownRevision = -1, _shownThreshold;
+    private bool _shownAbyss;
     private long _shownAt;
 
     /// <summary>Of the names that are not pinned, this many (the newest) are listed: some hundreds of rows made the window crawl.</summary>
@@ -113,9 +114,10 @@ public partial class KillListWindow : Window
     {
         // Redrawn only when something changed, and at most about once a second: rebuilding every row each second was the lag.
         long now = Environment.TickCount64;
-        if (ReferenceEquals(list, _shown) && list.Revision == _shownRevision && list.Threshold == _shownThreshold) return;
-        if (ReferenceEquals(list, _shown) && now - _shownAt < 1500) return;
-        (_shown, _shownRevision, _shownThreshold, _shownAt) = (list, list.Revision, list.Threshold, now);
+        bool byAbyss = WindowPrefs.KillsByAbyss;
+        if (ReferenceEquals(list, _shown) && list.Revision == _shownRevision && list.Threshold == _shownThreshold && byAbyss == _shownAbyss) return;
+        if (ReferenceEquals(list, _shown) && byAbyss == _shownAbyss && now - _shownAt < 1500) return;
+        (_shown, _shownRevision, _shownThreshold, _shownAt, _shownAbyss) = (list, list.Revision, list.Threshold, now, byAbyss);
         _tallies.Clear();
         var hour = Kst.Of(list.Hour);
         HourText.Text = $"{hour:HH}:00 – {hour.AddHours(1):HH}:00";
@@ -135,11 +137,14 @@ public partial class KillListWindow : Window
             bool canExpand = t.Dealt > 0 || t.Received > 0 || t.Attackers is { Count: > 0 } || t.Count > 1;
             // The list shows the latest kill (or death) only; the whole story is in the detail window.
             // Points of each kill, newest last (not for a single kill: the total is that).
+            // (in the Abyss view the Abyss points of each kill; my deaths lose rank points only, so they keep theirs)
+            bool abyssView = byAbyss && !death;
+            long Shown(KillRecord e) => abyssView ? e.Abyss : e.Delta;
             string split = t.Entries is { Count: > 1 } many
-                ? (many.Count > MaxSplit ? "… " : "") + string.Join(" · ", many.TakeLast(MaxSplit).Select(e => Fmt.Signed(e.Delta))) : "";
+                ? (many.Count > MaxSplit ? "… " : "") + string.Join(" · ", many.TakeLast(MaxSplit).Select(e => Fmt.Signed(Shown(e)))) : "";
             var latest = t.Entries?.LastOrDefault()?.Damage;
             long latestDealt = latest?.Dealt ?? 0, latestReceived = latest?.Received ?? 0;
-            return new KillRow(key, t.Name, Servers.Label(t.Server), t.Count.ToString(), t.Entries is { Count: > 0 } es && es.All(e => e.Duel) ? "결투" : Fmt.Signed(t.Points),
+            return new KillRow(key, t.Name, Servers.Label(t.Server), t.Count.ToString(), t.Entries is { Count: > 0 } es && es.All(e => e.Duel) ? "결투" : Fmt.Signed(abyssView ? t.Entries?.Sum(e => e.Abyss) ?? 0 : t.Points),
                 $"{Kst.Of(t.Last):HH:mm}", pinned ? FontWeights.Bold : FontWeights.SemiBold,
                 NameColor: pinned ? repeat : text,
                 BadgeBackground: death ? loss : pinned ? repeat : tile,

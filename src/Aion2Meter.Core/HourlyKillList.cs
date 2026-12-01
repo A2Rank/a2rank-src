@@ -28,6 +28,8 @@ public sealed class HourlyKillList(int threshold = 3)
     /// <summary>Points from monsters I killed this hour.</summary>
     public int MonsterCount { get; private set; }
     public long MonsterPoints { get; private set; }
+    /// <summary>The Abyss points that came with them.</summary>
+    public long MonsterAbyss { get; private set; }
     /// <summary>My own deaths this hour.</summary>
     public int Deaths { get; private set; }
     public int KillCount => _tallies.Values.Sum(t => t.Count);
@@ -48,6 +50,7 @@ public sealed class HourlyKillList(int threshold = 3)
         Deaths = 0;
         MonsterCount = 0;
         MonsterPoints = 0;
+        MonsterAbyss = 0;
         return true;
     }
 
@@ -68,6 +71,7 @@ public sealed class HourlyKillList(int threshold = 3)
         {
             MonsterCount++;
             MonsterPoints += r.Delta;
+            MonsterAbyss += r.Abyss;
             return true;
         }
         Tally(_tallies, r);

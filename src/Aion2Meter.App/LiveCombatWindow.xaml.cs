@@ -10,10 +10,25 @@ namespace Aion2Meter.App;
 
 /// <summary>One opponent line of the live board, already formatted.</summary>
 /// <summary>What the live fight window shows (the settings choose).</summary>
-public sealed record LiveOptions(bool Totals, bool Who, bool Dealt, bool Received, bool Bars, bool Crit, bool Back, bool Smash, bool Block, bool Dodge,
-    bool Front = false, bool Perfect = false, bool Multi = false, bool PerfectBlock = false, bool Immune = false, bool Regen = false)
+public sealed record LiveOptions(bool Totals, bool Who, bool Dealt, bool Received, bool Bars, RateOptions DealtRates, RateOptions ReceivedRates)
 {
-    public static readonly LiveOptions All = new(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true);
+    public static readonly LiveOptions All = new(true, true, true, true, true, RateOptions.All, RateOptions.All);
+}
+
+/// <summary>Which hit rates one line shows (the line of what I did and the line of what I took are chosen apart).</summary>
+public sealed record RateOptions(bool Crit, bool Back, bool Smash, bool Block, bool Dodge, bool Front = false, bool Perfect = false, bool Multi = false, bool PerfectBlock = false, bool Immune = false, bool Regen = false)
+{
+    public static readonly RateOptions All = new(true, true, true, true, true, true, true, true, true, true, true);
+
+    /// <summary>The names of the rates (<c>Crit</c>, <c>Back</c> ...) that are on.</summary>
+    public static readonly string[] Names = ["Crit", "Back", "Smash", "Block", "Dodge", "Front", "Perfect", "Multi", "PerfectBlock", "Immune", "Regen"];
+
+    public static RateOptions Of(IEnumerable<string> on)
+    {
+        var set = on.ToHashSet();
+        return new(set.Contains("Crit"), set.Contains("Back"), set.Contains("Smash"), set.Contains("Block"), set.Contains("Dodge"), set.Contains("Front"), set.Contains("Perfect"),
+            set.Contains("Multi"), set.Contains("PerfectBlock"), set.Contains("Immune"), set.Contains("Regen"));
+    }
 }
 
 public sealed record LiveRow(uint Entity, string Rank, string Name, string Sub, string Dealt, string Received, Brush DealtBar, Brush ReceivedBar, string DealtRates = "", string ReceivedRates = "", Visibility SubVis = Visibility.Visible, Visibility DealtVis = Visibility.Visible, Visibility ReceivedVis = Visibility.Visible);
@@ -169,9 +184,10 @@ public partial class LiveCombatWindow : Window
     /// The hit rates in a short line: what I did ("크리 94% · 후방 80% · 강타 43%") or what I took ("크리 20% · 막기 11% · 회피 8%"); empty until there is a hit.
     /// 회피 counts the attacks that did not land too, as in the detail window.
     /// </summary>
-    private static string Rates(HitStats h, bool received, LiveOptions v)
+    private static string Rates(HitStats h, bool received, LiveOptions view)
     {
         if (h.IsEmpty) return "";
+        var v = received ? view.ReceivedRates : view.DealtRates;
         string Pct(int n, int of) => of == 0 ? "-" : $"{n * 100.0 / of:0}%";
         var parts = new List<string>();
         if (h.Hits > 0)
@@ -187,7 +203,7 @@ public partial class LiveCombatWindow : Window
             if (v.PerfectBlock) parts.Add($"완벽 막기 {Pct(h.PerfectBlock, h.Hits)}");
             if (v.Immune) parts.Add($"철벽 {Pct(h.Immune, h.Hits)}");
         }
-        if (v.Dodge && (h.Dodge > 0 || received)) parts.Add($"회피 {Pct(h.Dodge, h.Hits + h.Dodge)}");
+        if (v.Dodge) parts.Add($"회피 {Pct(h.Dodge, h.Hits + h.Dodge)}");   // 0% too
         if (v.Regen && h.Hits > 0) parts.Add($"재생 {Pct(h.Regen, h.Hits)}");
         return string.Join(" · ", parts);
     }

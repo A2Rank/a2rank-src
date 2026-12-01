@@ -98,6 +98,17 @@ public partial class OverlayWindow : Window
         NextEventWhen.Text = $"{day} {game:HH:mm}";
     }
 
+    /// <summary>The Abyss points gained (settings, "어비스 포인트"): this period, the one before and today.</summary>
+    private void ShowAbyss(MeterSession s, DateTimeOffset now)
+    {
+        bool on = _controller.Settings.ShowAbyss;
+        AbyssPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!on) return;
+        AbyssNow.Text = Fmt.Signed(s.AbyssBuckets.Current?.Gain ?? 0);
+        AbyssPrev.Text = s.AbyssBuckets.Previous is { } p ? Fmt.Signed(p.Gain) : "-";
+        AbyssToday.Text = Fmt.Signed(s.AbyssBuckets.DayTotal(Kst.Day(now)).Gain);
+    }
+
     /// <summary>The goal rank lines (settings, "목표 등수"): points left to the goal in ALL and in my class, with the time of the list they are worked out from.</summary>
     private void ShowGoals(MeterSession s)
     {
@@ -179,6 +190,7 @@ public partial class OverlayWindow : Window
             : "총 포인트 수신 대기";
         Status.Text = status;
         ShowGoals(s);
+        ShowAbyss(s, now);
         ShowNextEvent(s, now);
     }
 

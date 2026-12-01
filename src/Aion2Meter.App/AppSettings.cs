@@ -39,6 +39,12 @@ public sealed class AppSettings
     /// <summary>Consent: ask the A2Rank server for the default times of the week (아티쟁, 나흐마 per game server, from the update note). Nothing about the user is sent; off by default, the times then come from the game's packets only.</summary>
     public bool ScheduleConsent { get; set; }
     public bool ShowNextEvent { get; set; }
+    /// <summary>The Abyss points gained (this period, the one before, today) in the main window (off by default).</summary>
+    public bool ShowAbyss { get; set; }
+    /// <summary>"내 기록": the Abyss points gained in a period, split by where they were earned (어비스 or 시공); off by default.</summary>
+    public bool AbyssInRecords { get; set; }
+    /// <summary>The kill list and its detail window show the Abyss points of every kill instead of the rank points (my own deaths keep theirs).</summary>
+    public bool KillListByAbyss { get; set; }
     public bool ArtifactAlert { get; set; }
     /// <summary>수호신장 나흐마 joins the field boss alerts (same minutes, sound and volume; its time comes from the game's boss list).</summary>
     public bool BossNahma { get; set; } = true;
@@ -132,7 +138,13 @@ public sealed class AppSettings
     public bool LiveImmune { get; set; }
     public bool LiveRegen { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public LiveOptions LiveView => new(LiveTotals, LiveWho, LiveDealt, LiveReceived, LiveBars, LiveCrit, LiveBack, LiveSmash, LiveBlock, LiveDodge, LiveFront, LivePerfect, LiveMulti, LivePerfectBlock, LiveImmune, LiveRegen);
+    /// <summary>The Live* rates above are the ones of the line of what I did; the line of what I took has its own (<see cref="LiveReceivedRates"/>) unless <see cref="LiveRatesSame"/>.</summary>
+    public bool LiveRatesSame { get; set; } = true;
+    public List<string> LiveReceivedRates { get; set; } = ["Crit", "Back", "Smash", "Block", "Dodge"];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RateOptions LiveDealtRates => new(LiveCrit, LiveBack, LiveSmash, LiveBlock, LiveDodge, LiveFront, LivePerfect, LiveMulti, LivePerfectBlock, LiveImmune, LiveRegen);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public LiveOptions LiveView => new(LiveTotals, LiveWho, LiveDealt, LiveReceived, LiveBars, LiveDealtRates, LiveRatesSame ? LiveDealtRates : RateOptions.Of(LiveReceivedRates));
     public double? LiveLeft { get; set; }
     public double? LiveTop { get; set; }
     public double LiveWidth { get; set; } = 330;
@@ -213,4 +225,8 @@ public static class WindowPrefs
 {
     public static bool AlwaysOnTop { get; set; } = true;
     public static bool SnapToEdges { get; set; }
+    /// <summary>The setting "내 기록에 어비스 포인트 표시" (read where the detail is made).</summary>
+    public static bool AbyssInRecords { get; set; }
+    /// <summary>The setting "처치 명단 기준: 어포".</summary>
+    public static bool KillsByAbyss { get; set; }
 }

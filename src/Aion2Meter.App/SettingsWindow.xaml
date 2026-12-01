@@ -289,6 +289,15 @@
                                          PreviewTextInput="OnDigitsOnly" TextChanged="OnGoalChanged" />
                                 <CheckBox x:Name="ShowClassGoal" Content="직업 랭킹 목표 등수" Click="OnChanged" VerticalAlignment="Center" />
                             </DockPanel>
+                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,8" />
+                            <CheckBox x:Name="ShowAbyss" Content="메인창에 어비스 포인트 표시 (얻은 만큼만 집계)" Click="OnChanged" />
+                            <TextBlock Text="처치 명단과 상세에 보이는 포인트" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <RadioButton x:Name="KillBasisRank" Content="랭포 기준" GroupName="KillBasis" Click="OnChanged" Margin="0,0,16,0" />
+                                <RadioButton x:Name="KillBasisAbyss" Content="어포 기준 (처치마다 얻은 어비스 포인트)" GroupName="KillBasis" Click="OnChanged" />
+                            </StackPanel>
+                            <CheckBox x:Name="AbyssInRecords" Content="내 기록에 구간마다 얻은 어비스 포인트를 어비스·시공으로 나눠 표시" Click="OnChanged" Margin="0,4,0,0" />
+                            <TextBlock Text="사냥으로 얻은 것만 셉니다 (구매로 줄어든 것, 상자·우편으로 얻은 것, 앱이 꺼진 동안은 제외). 어비스·시공은 함께 오른 랭킹 포인트와의 비율로 가르고, 알 수 없는 것은 '구분 못 함'입니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}">
@@ -393,7 +402,7 @@
                                 <CheckBox x:Name="LiveReceived" Content="받은 피해" Click="OnChanged" Margin="0,3,16,3" />
                                 <CheckBox x:Name="LiveBars" Content="막대" Click="OnChanged" Margin="0,3,16,3" />
                             </WrapPanel>
-                            <TextBlock Text="적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
+                            <TextBlock x:Name="LiveDealtRatesCaption" Text="준 피해 줄의 적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
                             <WrapPanel Margin="24,2,0,0">
                                 <CheckBox x:Name="LiveCrit" Content="크리" Click="OnChanged" Margin="0,3,16,3" />
                                 <CheckBox x:Name="LiveBack" Content="후방" Click="OnChanged" Margin="0,3,16,3" />
@@ -407,6 +416,23 @@
                                 <CheckBox x:Name="LiveImmune" Content="철벽" Click="OnChanged" Margin="0,3,16,3" />
                                 <CheckBox x:Name="LiveRegen" Content="재생" Click="OnChanged" Margin="0,3,16,3" />
                             </WrapPanel>
+                            <CheckBox x:Name="LiveRatesSame" Content="받은 피해 줄도 위와 똑같이 보여 줌" Click="OnChanged" Margin="24,6,0,0" />
+                            <StackPanel x:Name="LiveRxBox" Margin="0,2,0,0">
+                                <TextBlock Text="받은 피해 줄의 적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
+                                <WrapPanel x:Name="LiveRxPanel" Margin="24,2,0,0">
+                                    <CheckBox Tag="Crit" Content="크리" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Back" Content="후방" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Smash" Content="강타" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Block" Content="막기" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Dodge" Content="회피" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Front" Content="전방" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Perfect" Content="완벽" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Multi" Content="다단" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="PerfectBlock" Content="완벽 막기" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Immune" Content="철벽" Click="OnChanged" Margin="0,3,16,3" />
+                                    <CheckBox Tag="Regen" Content="재생" Click="OnChanged" Margin="0,3,16,3" />
+                                </WrapPanel>
+                            </StackPanel>
                             <DockPanel Margin="0,8,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Content="−" Click="OnLiveRowsDown" Padding="10,2" />

@@ -82,6 +82,19 @@
                 </Border>
             </UniformGrid>
 
+            <!-- Abyss points gained: only when it is switched on in the settings -->
+            <Border x:Name="AbyssPanel" Visibility="Collapsed" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,5" Margin="0,5,1,0">
+                <StackPanel>
+                    <TextBlock Text="어비스 포인트 (얻은 만큼)" Style="{StaticResource Caption}" />
+                    <Grid Margin="0,2,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0"><TextBlock Text="이번 구간" Style="{StaticResource Caption}" FontSize="9.5" /><TextBlock x:Name="AbyssNow" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource GainBrush}" /></StackPanel>
+                        <StackPanel Grid.Column="1"><TextBlock Text="직전 구간" Style="{StaticResource Caption}" FontSize="9.5" /><TextBlock x:Name="AbyssPrev" FontSize="12.5" FontWeight="SemiBold" /></StackPanel>
+                        <StackPanel Grid.Column="2"><TextBlock Text="오늘 누적" Style="{StaticResource Caption}" FontSize="9.5" /><TextBlock x:Name="AbyssToday" FontSize="12.5" FontWeight="SemiBold" /></StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Goal rank: only when it is switched on in the settings -->
             <Border x:Name="GoalPanel" Visibility="Collapsed" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,5" Margin="0,5,1,0">
                 <StackPanel>

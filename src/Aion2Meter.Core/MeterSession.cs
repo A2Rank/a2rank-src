@@ -30,6 +30,7 @@ public sealed class MeterSession
         (Buckets, Kills) = Load(now);
         Rank = LoadRank();
         _windows = new BucketBook(RankingOffset ?? 0, [], now);
+        AbyssBuckets = LoadAbyss(now);
     }
 
     // ---- Window records ("구간 기록"): whole hours of the game's ranking clock, whatever the display mode is. ----
@@ -49,9 +50,13 @@ public sealed class MeterSession
 
     public KillMatcher Matcher { get; } = new();
     public PointTracker Points { get; } = new();
+    /// <summary>How many Abyss points I hold (1B 56 and 11 56): only what was gained is counted (the points only go down when something is bought), and only when rank points came with it.</summary>
+    public PointTracker Abyss { get; } = new();
     public PartyTracker Party { get; } = new();
 
     public BucketBook Buckets { get; private set; }
+    /// <summary>The Abyss points gained, in the same periods as <see cref="Buckets"/> (saved like them).</summary>
+    public BucketBook AbyssBuckets { get; private set; }
     public HourlyKillList Kills { get; private set; }
     /// <summary>The character being measured; null before any was ever seen.</summary>
     public CharacterKey? Character { get; private set; }
@@ -83,15 +88,21 @@ public sealed class MeterSession
     public void Start(DateTimeOffset now)
     {
         Points.Start(RememberedTotal(Character));
+        Abyss.Start();
         Buckets.Resume(now);
+        AbyssBuckets.Resume(now);
         _windows.Resume(now);
         Changed?.Invoke();
     }
 
     public void Stop(DateTimeOffset now)
     {
+        SaveGains(_pairer.Flush());
+        FlushHeld(now, force: true);
         Points.Stop();
+        Abyss.Stop();
         Buckets.Pause(now);
+        AbyssBuckets.Pause(now);
         _windows.Pause(now);
         _windows.CloseCurrent(now);   // what was counted so far is a record of its own; measuring on opens another one
         FlushWindows(now, force: true);
@@ -101,6 +112,8 @@ public sealed class MeterSession
     /// <summary>The app is closing: the period in progress is made a record too (it would be lost otherwise).</summary>
     public void Shutdown(DateTimeOffset now)
     {
+        SaveGains(_pairer.Flush());
+        FlushHeld(now, force: true);
         _windows.Pause(now);
         _windows.CloseCurrent(now);
         FlushWindows(now, force: true);
@@ -110,6 +123,7 @@ public sealed class MeterSession
     {
         Mode = mode;
         Buckets.SetOffset(CurrentOffset, now);
+        AbyssBuckets.SetOffset(CurrentOffset, now);
         Changed?.Invoke();
     }
 
@@ -118,6 +132,7 @@ public sealed class MeterSession
     public void Handle(CaptureEvent e)
     {
         Points.Seen(e.Token, e.Time);
+        Abyss.Seen(e.Token, e.Time);
         switch (e)
         {
             case MessageEvent { Message: var message }:
@@ -126,6 +141,7 @@ public sealed class MeterSession
                 break;
             case GapEvent:
                 Points.Lost(e.Token.Flow);
+                Abyss.Lost(e.Token.Flow);
                 break;
             case ClosedEvent:
                 if (Points.ActiveFlow == e.Token.Flow)
@@ -136,13 +152,19 @@ public sealed class MeterSession
                     Party.Clear();
                 }
                 Points.Lost(e.Token.Flow);
+                Abyss.Lost(e.Token.Flow);
                 break;
         }
+        SaveGains(_pairer.Expire(e.Time));
+        FlushHeld(e.Time);
     }
 
     public void Tick(DateTimeOffset now)
     {
+        SaveGains(_pairer.Expire(now));
+        FlushHeld(now);
         Buckets.Roll(now);
+        AbyssBuckets.Roll(now);
         _windows.Roll(now);
         FlushWindows(now);
         bool newHour = Kills.Roll(now);
@@ -208,6 +230,9 @@ public sealed class MeterSession
                 break;
             case PointMessage m:
                 OnPoint(token, m.Total, time);
+                break;
+            case ItemCountMessage { Item: ItemCountMessage.AbyssPoints } m:
+                OnAbyss(token, m.Count, time, exact: m.Listed);
                 break;
         }
     }
@@ -399,6 +424,9 @@ public sealed class MeterSession
             Changed?.Invoke();
             return;
         }
+        SaveGains(_pairer.Flush());   // (the old character's)
+        FlushHeld(now, force: true);
+        _pairs.Clear();
         Party.Clear(); // the party belonged to the other character
         Buckets.Pause(now);
         _windows.Pause(now);
@@ -407,17 +435,29 @@ public sealed class MeterSession
         Character = key;
         RankingOffset = LoadOffset();   // the reset second of this character's server (the servers differ by a few seconds)
         Points.Reset(RememberedTotal(key)); // never diff one character's total against another's
+        Abyss.Reset(_abyssListed is { } listed && LastMessage - listed.Time < TimeSpan.FromSeconds(60) ? listed.Total : null);
         (Buckets, Kills) = Load(now);
         Rank = LoadRank();
         _windows = new BucketBook(RankingOffset ?? 0, [], now);
+        AbyssBuckets = LoadAbyss(now);
         _windowTotals.Clear();
         _windowsDone = 0;
         if (Measuring)
         {
             Buckets.Resume(now);
+            AbyssBuckets.Resume(now);
             _windows.Resume(now);
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>The Abyss point periods of today and yesterday (as the others, they continue after the app was closed).</summary>
+    private BucketBook LoadAbyss(DateTimeOffset now)
+    {
+        var today = Kst.DayStart(Kst.Day(now));
+        var book = new BucketBook(CurrentOffset, _store.AbyssBuckets(CharacterId, today.AddDays(-1), now.AddHours(1)), now);
+        book.Changed += b => _store.SaveAbyssBucket(CharacterId, b);
+        return book;
     }
 
     private (BucketBook, HourlyKillList) Load(DateTimeOffset now)
@@ -547,7 +587,27 @@ public sealed class MeterSession
         _store.Set(RankingOffsetKey, offset.ToString(CultureInfo.InvariantCulture));   // (also kept without a server: what a server never heard of starts with)
         if (Character is { Server: not 0 } mine) _store.Set(OffsetKeyOf(mine.Server), offset.ToString(CultureInfo.InvariantCulture));
         _windows.SetOffset(offset, time);
-        if (Mode == ResetMode.RankingReset) Buckets.SetOffset(offset, time);
+        if (Mode == ResetMode.RankingReset) { Buckets.SetOffset(offset, time); AbyssBuckets.SetOffset(offset, time); }
+        Changed?.Invoke();
+    }
+
+    /// <summary>What the list of items said last (when I entered a character or a map): the character that is entered next starts from it.</summary>
+    private (ulong Total, DateTimeOffset Time)? _abyssListed;
+
+    private void OnAbyss(StreamToken token, ulong total, DateTimeOffset time, bool exact)
+    {
+        if (exact)
+        {
+            // The list of items is how many I hold now, not a change: it only becomes the baseline. (It comes before the message that tells the new character:
+            // the difference between two characters' points must not count as gained.)
+            _abyssListed = (total, time);
+            if (Abyss.Measuring) Abyss.Reset(total);
+            Changed?.Invoke();
+            return;
+        }
+        if (Abyss.OnPoint(token, total, time, exact) is not { } update) return;
+        if (update.Rebased) AbyssBuckets.Interrupt(time);
+        if (update.Delta > 0) SaveGains(_pairer.AddAbyss(update.Delta, time));   // (a drop is a purchase: not counted)
         Changed?.Invoke();
     }
 
@@ -569,7 +629,9 @@ public sealed class MeterSession
             _windowTotals[window] = _windowTotals.TryGetValue(window, out var seen)
                 ? seen with { EndTotal = total, Last = time }
                 : new PeriodSpan(before, total, time, time);
-            if (Matcher.OnPoint(update.Delta, time) is { } k) Record(k);
+            var matched = Matcher.OnPoint(update.Delta, time);
+            if (update.Delta > 0) SaveGains(_pairer.AddRank(update.Delta, time, matched?.Kind == KillKind.Monster));
+            if (matched is { } k) Record(k);
         }
         Matcher.Expire(time);
         Drain();
@@ -616,10 +678,76 @@ public sealed class MeterSession
             span.StartTotal, span.EndTotal, b.Gain, b.Loss, b.Events, aligned, complete, parties, kills, unmatched);
     }
 
+    // The Abyss points of a kill come a moment (about 0.1 s) after its rank points, in a message of their own: a kill waits for them for this long.
+    // The pairs of the last minutes are kept for a kill that is recorded late (its name came late).
+    private readonly List<KillRecord> _held = [];
+    private readonly List<AbyssGain> _pairs = [];
+    private static readonly TimeSpan PairKeep = TimeSpan.FromSeconds(130);
+
     private void Record(KillRecord k)
+    {
+        // (only while the Abyss points are followed: the rank points alone are final at once)
+        if (k.Delta > 0 && k.Kind is KillKind.Kill or KillKind.Monster && Abyss.Total is not null)
+        {
+            int i = _pairs.FindIndex(g => g.RankTime == k.Time && g.RankAmount == k.Delta);
+            if (i >= 0)
+            {
+                k = WithAbyss(k, _pairs[i]);
+                _pairs.RemoveAt(i);
+            }
+            else if (LastMessage is { } now && now < k.Time + AbyssPairer.After)
+            {
+                _held.Add(k);
+                return;
+            }
+        }
+        SaveKill(k);
+    }
+
+    private static KillRecord WithAbyss(KillRecord k, AbyssGain g) => k with { Abyss = g.Amount, Zone = g.Zone };
+
+    private void SaveKill(KillRecord k)
     {
         _store.AddKill(CharacterId, k);
         Kills.Add(k);
+    }
+
+    /// <summary>The kills that waited long enough for Abyss points (or all of them) are final without.</summary>
+    private void FlushHeld(DateTimeOffset now, bool force = false)
+    {
+        if (_held.Count == 0) return;
+        foreach (var k in _held.Where(k => force || now > k.Time + AbyssPairer.After).ToList())
+        {
+            _held.Remove(k);
+            SaveKill(k);
+        }
+    }
+
+    // ---- Abyss points by zone: every gain of Abyss points is paired with the rank points that came with it (a moment before or after: about 0.1 s later in the
+    // recordings), and the share of the two tells where it was earned (AbyssZones).
+    private readonly AbyssPairer _pairer = new();
+
+    private void SaveGains(List<AbyssGain> gains)
+    {
+        foreach (var g in gains)
+        {
+            // Only Abyss points that came with rank points are counted: those of a hunt. (A box, a mail or a refund gives Abyss points alone.)
+            if (g.RankTime is null) continue;
+            _store.AddAbyssGain(CharacterId, g);
+            AbyssBuckets.Add(g.Amount, g.Time);
+            int i = _held.FindIndex(k => k.Time == g.RankTime && k.Delta == g.RankAmount);
+            if (i >= 0)
+            {
+                var k = _held[i];
+                _held.RemoveAt(i);
+                SaveKill(WithAbyss(k, g));
+            }
+            else
+            {
+                _pairs.Add(g);
+                _pairs.RemoveAll(p => g.Time - p.Time > PairKeep);
+            }
+        }
     }
 
     private bool Drain()

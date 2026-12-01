@@ -9,9 +9,10 @@ public enum KillKind { Kill, Death, Monster, Duel }
 /// Monster: a non-PvP death I caused (no name); Duel: the opponent's name, Delta +1 when I won and -1 when I lost.
 /// <paramref name="Entity"/> is the victim's entity number (kills; 0 when not known) and <paramref name="Damage"/> what we did to
 /// each other until the kill (null: none seen). <paramref name="Attackers"/> (deaths only): everyone who hurt me just before I died.
+/// <paramref name="Abyss"/> the Abyss points that came with the kill (0: none seen) and <paramref name="Zone"/> where they were earned.
 /// </summary>
 public sealed record KillRecord(KillKind Kind, string Name, int Server, int Race, long Delta, DateTimeOffset Time,
-    uint Entity = 0, DamageStats? Damage = null, IReadOnlyList<AttackerDamage>? Attackers = null, bool Duel = false, int Class = 0);
+    uint Entity = 0, DamageStats? Damage = null, IReadOnlyList<AttackerDamage>? Attackers = null, bool Duel = false, int Class = 0, long Abyss = 0, AbyssZone Zone = AbyssZone.Unknown);
 
 /// <summary>A point gain that could not be tied to a visible death (out of view, split points, ...).</summary>
 public sealed record UnmatchedGain(long Delta, DateTimeOffset Time);

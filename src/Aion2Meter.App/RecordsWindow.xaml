@@ -69,9 +69,9 @@
 
                 <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,10">
                     <StackPanel>
-                        <TextBlock Text="구간별 획득 · 손실   (막대를 누르면 그 구간이 선택됩니다. 옅은 막대는 일부 집계)" Style="{StaticResource Note}" Margin="0,0,0,2" />
+                        <TextBlock x:Name="BarsCaption" Text="구간별 획득 · 손실   (막대를 누르면 그 구간이 선택됩니다. 옅은 막대는 일부 집계)" Style="{StaticResource Note}" Margin="0,0,0,2" />
                         <Grid x:Name="BarsHost" Height="150" />
-                        <TextBlock Text="총 랭킹 포인트" Style="{StaticResource Note}" Margin="0,8,0,2" />
+                        <TextBlock x:Name="TotalCaption" Text="총 랭킹 포인트" Style="{StaticResource Note}" Margin="0,8,0,2" />
                         <Grid x:Name="TotalHost" Height="104" />
                         <TextBlock x:Name="RankCaption" Text="내 순위 (ALL · 직업, 위쪽이 높은 순위. 게임이 순위를 알려 준 시간만 이 PC에 쌓입니다)" Style="{StaticResource Note}" Margin="0,8,0,2" Visibility="Collapsed" />
                         <Grid x:Name="RankHost" Height="100" Visibility="Collapsed" />

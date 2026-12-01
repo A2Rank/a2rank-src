@@ -46,8 +46,9 @@ public partial class KillDetailWindow : Window
 
         SetTitle(t.Name, t.Server, DamageLines.ClassOf(t.Class, t.ReceivedSkills));
         Subtitle.Text = death ? $"나를 {t.Count}번 처치 · 마지막 {Kst.Of(t.Last):HH:mm}" : $"{t.Count}번 처치 · 마지막 {Kst.Of(t.Last):HH:mm}";
-        TileOneLabel.Text = death ? "잃은 포인트" : "얻은 포인트";
-        TileOne.Text = Fmt.Signed(t.Points);
+        bool byAbyss = WindowPrefs.KillsByAbyss && !death;   // (the Abyss points of each kill instead of its rank points)
+        TileOneLabel.Text = death ? "잃은 포인트" : byAbyss ? "얻은 어비스 포인트" : "얻은 포인트";
+        TileOne.Text = Fmt.Signed(byAbyss ? t.Entries?.Sum(e => e.Abyss) ?? 0 : t.Points);
         TileOne.Foreground = death ? loss : gain;
         TileDealt.Text = t.Dealt > 0 ? Fmt.Damage(t.Dealt) : "-";
         TileReceived.Text = t.Received > 0 ? Fmt.Damage(t.Received) : "-";
@@ -57,14 +58,14 @@ public partial class KillDetailWindow : Window
         var choices = new List<EntryChoice>();
         var entries = t.Entries ?? [];
         if (entries.Count != 1)
-            choices.Add(new EntryChoice($"전체 {t.Count}회", Fmt.Signed(t.Points), death ? loss : gain, Summary(t.Dealt, t.Received),
+            choices.Add(new EntryChoice($"전체 {t.Count}회", Fmt.Signed(byAbyss ? entries.Sum(e => e.Abyss) : t.Points), death ? loss : gain, Summary(t.Dealt, t.Received),
                 t.Dealt, t.Received, t.DealtSkills, t.ReceivedSkills, t.Attackers, t.DealtHow, t.ReceivedHow, t.HealedSkills));
         int n = 0;
         foreach (var e in entries)
         {
             n++;
             var d = e.Damage;
-            choices.Add(new EntryChoice($"{n}번째 · {Kst.Of(e.Time):HH:mm:ss}" + (e.Duel ? " · 결투" : ""), e.Duel ? "결투" : Fmt.Signed(e.Delta), death ? loss : gain,
+            choices.Add(new EntryChoice($"{n}번째 · {Kst.Of(e.Time):HH:mm:ss}" + (e.Duel ? " · 결투" : ""), e.Duel ? "결투" : Fmt.Signed(byAbyss ? e.Abyss : e.Delta), death ? loss : gain,
                 Summary(d?.Dealt ?? 0, d?.Received ?? 0), d?.Dealt ?? 0, d?.Received ?? 0, d?.DealtBySkill, d?.ReceivedBySkill, e.Attackers, d?.DealtHow, d?.ReceivedHow, d?.HealBySkill));
         }
 

@@ -1,0 +1,243 @@
+using Aion2Meter.Core;
+using Aion2Meter.Protocol;
+using Xunit;
+
+public class AbyssTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 1, 21, 0, 0, TimeSpan.FromHours(9));
+    private static readonly StreamToken Token = new(new FlowKey("1.1.1.1", 1, "2.2.2.2", 2), 1);
+
+    [Fact]
+    public void The_count_is_read_from_a_real_message()
+    {
+        // 22:22:43 on 2026-12-01: 345,413 + 28 = 345,441 Abyss points held
+        var m = Assert.IsType<ItemCountMessage>(MessageParser.Parse(Convert.FromHexString("1b560101005ada1500008100002333703761450500000000000102000000000000000000000000000b0000")));
+        Assert.Equal(new ItemCountMessage(ItemCountMessage.AbyssPoints, 345_441), m);
+        Assert.Null(MessageParser.Parse(Convert.FromHexString("1b560101005ada15000081000023337037614505")));   // cut
+    }
+
+    [Fact]
+    public void The_count_is_found_in_the_list_of_items()
+    {
+        // two items of the list: another one, then the Abyss points (345,413)
+        var list = Convert.FromHexString("11561002e205" + "0547 0c00 00ba01 00 37337037 4f6a0700 00000000".Replace(" ", "") + "00" + "84190a00 00d401 00 23337037 45450500 00000000".Replace(" ", "") + "0102");
+        Assert.Equal(new ItemCountMessage(ItemCountMessage.AbyssPoints, 345_413, Listed: true), MessageParser.Parse(list));
+    }
+
+    [Fact]
+    public void Only_what_is_gained_is_counted_and_a_purchase_is_not()
+    {
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        ulong rank = 41_000_000;
+        s.Handle(new MessageEvent(Token, T0.AddSeconds(0.5), new PointMessage(rank)));
+        void Total(uint v, int sec, bool hunt = true)
+        {
+            if (hunt) s.Handle(new MessageEvent(Token, T0.AddSeconds(sec - 0.05), new PointMessage(rank += 10)));   // (the rank points of a hunt)
+            s.Handle(new MessageEvent(Token, T0.AddSeconds(sec), new ItemCountMessage(ItemCountMessage.AbyssPoints, v)));
+        }
+        Total(1_000_000, 1, hunt: false);   // the baseline
+        Total(1_000_028, 2);   // +28
+        Total(1_000_100, 3);   // +72
+        Total(990_100, 4, hunt: false);     // bought something: -10,000, not counted
+        Total(990_120, 5);     // +20
+        Total(990_620, 7, hunt: false);     // +500 with no rank points (a box): not counted
+        s.Handle(new MessageEvent(Token, T0.AddSeconds(30), new PointMessage(rank)));   // (any later message)
+        Assert.Equal(120, s.AbyssBuckets.Current!.Gain);
+        Assert.Equal(0, s.AbyssBuckets.Current.Loss);
+        Assert.Equal(990_620UL, s.Abyss.Total);
+    }
+
+    [Fact]
+    public void The_periods_continue_after_the_app_was_closed()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "abyss-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using (var store = new MeterStore(path))
+            {
+                var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+                s.Start(T0);
+                s.Handle(new MessageEvent(Token, T0.AddSeconds(1), new EnterWorldMessage(13313, "아라", 1019)));
+                s.Handle(new MessageEvent(Token, T0.AddSeconds(1.5), new PointMessage(41_000_000)));
+                s.Handle(new MessageEvent(Token, T0.AddSeconds(2), new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_000_000)));
+                s.Handle(new MessageEvent(Token, T0.AddSeconds(2.95), new PointMessage(41_000_019)));
+                s.Handle(new MessageEvent(Token, T0.AddSeconds(3), new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_000_028)));
+                s.Handle(new MessageEvent(Token, T0.AddSeconds(5), new PointMessage(41_000_019)));   // (any later message)
+            }
+            using (var store = new MeterStore(path))
+            {
+                var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0.AddMinutes(5));
+                Assert.Equal(28, s.AbyssBuckets.Current!.Gain);
+                s.Start(T0.AddMinutes(5));
+                s.Handle(new MessageEvent(Token, T0.AddMinutes(6), new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_000_028)));
+                s.Handle(new MessageEvent(Token, T0.AddMinutes(6.5), new PointMessage(41_000_019)));
+                s.Handle(new MessageEvent(Token, T0.AddMinutes(7).AddSeconds(-0.05), new PointMessage(41_000_033)));
+                s.Handle(new MessageEvent(Token, T0.AddMinutes(7), new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_000_048)));
+                s.Handle(new MessageEvent(Token, T0.AddMinutes(8), new PointMessage(41_000_033)));   // (any later message)
+                Assert.Equal(48, s.AbyssBuckets.Current!.Gain);
+                Assert.Equal(48, s.AbyssBuckets.DayTotal(Kst.Day(T0)).Gain);
+            }
+        }
+        finally { foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(path) + "*")) try { File.Delete(f); } catch { } }
+    }
+
+    [Fact]
+    public void The_gains_are_paired_with_their_rank_points_in_either_order()
+    {
+        var p = new AbyssPairer();
+        Assert.Empty(p.AddRank(19, T0));                                                      // the rank points first, the Abyss points 0.1 s later
+        var g = Assert.Single(p.AddAbyss(28, T0.AddSeconds(0.1)));
+        Assert.Equal((28L, AbyssZone.Abyss), (g.Amount, g.Zone));
+        Assert.Empty(p.AddAbyss(618, T0.AddSeconds(5)));                                      // the Abyss points first
+        g = Assert.Single(p.AddRank(2905, T0.AddSeconds(5.1)));
+        Assert.Equal((618L, AbyssZone.Sigong), (g.Amount, g.Zone));
+        // two together are paired in the order they came
+        p.AddRank(19, T0.AddSeconds(10)); p.AddRank(18, T0.AddSeconds(10.0));
+        Assert.Equal([28L, 26L], new[] { p.AddAbyss(28, T0.AddSeconds(10.1)), p.AddAbyss(26, T0.AddSeconds(10.1)) }.SelectMany(x => x).Select(x => x.Amount));
+    }
+
+    [Fact]
+    public void Abyss_points_without_rank_points_are_final_without_a_zone()
+    {
+        var p = new AbyssPairer();
+        Assert.Empty(p.AddAbyss(40, T0));
+        Assert.Empty(p.Expire(T0.AddSeconds(0.2)));                                           // its rank points could still come
+        var g = Assert.Single(p.Expire(T0.AddSeconds(0.5)));
+        Assert.Equal((40L, AbyssZone.Unknown), (g.Amount, g.Zone));
+        Assert.Empty(p.Expire(T0.AddSeconds(30)));
+    }
+
+    [Fact]
+    public void A_period_adds_the_gains_up_by_zone()
+    {
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        void Feed(GameMessage m, double sec) => s.Handle(new MessageEvent(Token, T0.AddSeconds(sec), m));
+        Feed(new EnterWorldMessage(13313, "아라", 1019), 1);
+        Feed(new PointMessage(41_000_000), 2);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_000, Listed: true), 2);
+        ulong rank = 41_000_000, held = 100_000;
+        void Gain(long r, long a, double sec)
+        {
+            rank += (ulong)r; held += (ulong)a;
+            Feed(new PointMessage(rank), sec);
+            Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, (uint)held), sec + 0.1);
+        }
+        Gain(19, 28, 10);        // the Abyss
+        Gain(2905, 618, 20);     // 시공 (the limit is full)
+        Gain(55, 79, 30);        // the Abyss
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, (uint)(held - 1000)), 40);   // bought: not a gain
+        Feed(new PointMessage(rank), 60);                                                      // (any later message)
+        Assert.Equal((107L, 618L, 0L), store.AbyssGainSums("1019:아라", T0, T0.AddHours(1)));
+        Assert.Equal((0L, 0L, 0L), store.AbyssGainSums("1019:아라", T0.AddHours(1), T0.AddHours(2)));
+    }
+
+    [Fact]
+    public void What_came_with_a_monster_is_the_abyss_whatever_the_share()
+    {
+        Assert.Equal(AbyssZone.Abyss, AbyssZones.Of(46, 98, monster: true));     // 2.14
+        Assert.Equal(AbyssZone.Abyss, AbyssZones.Of(105, 242, monster: true));   // (2.30 as a player kill would be 시공)
+        var p = new AbyssPairer();
+        p.AddRank(46, T0, monster: true);
+        Assert.Equal(AbyssZone.Abyss, Assert.Single(p.AddAbyss(98, T0.AddSeconds(0.1))).Zone);
+    }
+
+    private static (MeterSession, Action<GameMessage, double>) Fight(MeterStore store)
+    {
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        void Feed(GameMessage m, double sec) => s.Handle(new MessageEvent(Token, T0.AddSeconds(sec), m));
+        Feed(new EnterWorldMessage(13313, "아라", 1019), 1);
+        Feed(new IdentityMessage(3068, "료이치", 55, 2, 2004), 1.1);
+        Feed(new PointMessage(41_000_000), 2);                                             // baselines
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_000, Listed: true), 2);
+        return (s, Feed);
+    }
+
+    [Fact]
+    public void A_kill_takes_the_abyss_points_that_come_a_moment_after_its_rank_points()
+    {
+        using var store = new MeterStore(":memory:");
+        var (s, feed) = Fight(store);
+        feed(new DeathMessage(3068, 13313, 1019, "아라", 1, true), 10);
+        feed(new PointMessage(41_000_019), 10.02);
+        Assert.Equal(0, s.Kills.KillCount);                                                 // waits for them
+        feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_028), 10.12);
+        var kill = Assert.Single(Assert.Single(s.Kills.Sorted()).Entries!);
+        Assert.Equal((19L, 28L, AbyssZone.Abyss), (kill.Delta, kill.Abyss, kill.Zone));
+        Assert.Equal(28, Assert.Single(store.KillsSince("1019:아라", T0)).Abyss);          // and keeps them
+    }
+
+    [Fact]
+    public void A_kill_without_abyss_points_is_final_a_moment_later_and_points_that_came_first_are_found()
+    {
+        using var store = new MeterStore(":memory:");
+        var (s, feed) = Fight(store);
+        feed(new DeathMessage(3068, 13313, 1019, "아라", 1, true), 10);
+        feed(new PointMessage(41_000_019), 10.02);
+        feed(new PointMessage(41_000_019), 11);                                              // (any later message)
+        Assert.Equal((1, 0L), (s.Kills.KillCount, s.Kills.Sorted()[0].Entries![0].Abyss));
+        feed(new DeathMessage(3069, 13313, 1019, "아라", 1, true), 20);
+        feed(new IdentityMessage(3069, "카린", 55, 2, 2004), 20);
+        feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_065), 20.0);            // before the rank points
+        feed(new PointMessage(41_000_064), 20.05);
+        Assert.Equal(65, s.Kills.Sorted().SelectMany(t => t.Entries!).Single(e => e.Name == "카린").Abyss);
+    }
+
+    [Fact]
+    public void A_kill_whose_name_comes_late_still_finds_its_abyss_points()
+    {
+        using var store = new MeterStore(":memory:");
+        var (s, feed) = Fight(store);
+        feed(new DeathMessage(3070, 13313, 1019, "아라", 1, true), 30);                      // (the victim's name is not known yet)
+        feed(new PointMessage(41_000_019), 30.02);
+        feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_028), 30.12);
+        feed(new IdentityMessage(3070, "서연", 55, 2, 2004), 35);
+        Assert.Equal(28, s.Kills.Sorted().SelectMany(t => t.Entries!).Single(e => e.Name == "서연").Abyss);
+    }
+
+    [Theory]
+    [InlineData(19, 28, AbyssZone.Abyss)]        // 1.45
+    [InlineData(55, 79, AbyssZone.Abyss)]
+    [InlineData(2490, 355, AbyssZone.Abyss)]     // 0.145: the limit is full
+    [InlineData(105, 242, AbyssZone.Sigong)]     // 2.30
+    [InlineData(1021, 2349, AbyssZone.Sigong)]
+    [InlineData(2905, 618, AbyssZone.Sigong)]    // 0.21
+    [InlineData(4572, 972, AbyssZone.Sigong)]
+    [InlineData(46, 98, AbyssZone.Unknown)]      // 2.14: the share of monsters in the Abyss, which no player kill has
+    [InlineData(5, 1, AbyssZone.Unknown)]        // too small to tell
+    [InlineData(100, 50, AbyssZone.Unknown)]     // fits nothing
+    [InlineData(0, 10, AbyssZone.Unknown)]
+    public void The_zone_is_told_from_the_share_of_abyss_points(long rank, long abyss, AbyssZone zone) => Assert.Equal(zone, AbyssZones.Of(rank, abyss));
+
+    [Fact]
+    public void Another_characters_list_of_items_is_not_a_gain()
+    {
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        void Feed(GameMessage m, double sec) => s.Handle(new MessageEvent(Token, T0.AddSeconds(sec), m));
+        Feed(new EnterWorldMessage(13313, "방귀", 1019), 1);
+        Feed(new PointMessage(41_000_000), 1.5);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 345_000, Listed: true), 2);
+        Feed(new PointMessage(41_000_019), 2.95);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 345_028), 3);
+        Feed(new PointMessage(41_000_019), 4);   // (any later message)
+        // the other character: its list of items comes first, its enter message seven seconds later (22:35:18 and 22:35:25 in the recording)
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 5_909_885, Listed: true), 10);
+        Assert.Equal(28, s.AbyssBuckets.Current!.Gain);
+        Feed(new EnterWorldMessage(7113, "본캐", 1019), 17);
+        Feed(new PointMessage(41_000_021), 17.5);
+        Feed(new PointMessage(41_000_040), 17.95);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 5_909_900), 18);              // +15 after the list: counted, for the new character
+        Feed(new PointMessage(41_000_040), 19);                                                // (any later message)
+        Assert.Equal(15, s.AbyssBuckets.Current!.Gain);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 5_829_900), 19);              // bought
+        Feed(new EnterWorldMessage(13313, "방귀", 1019), 30);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 345_028, Listed: true), 31);   // its list again (a map change): nothing gained
+        Assert.Equal(28, s.AbyssBuckets.Current!.Gain);
+    }
+}

@@ -104,7 +104,13 @@ public sealed class BossAlerts
                 if (_fired.Add((boss, at.ToUnixTimeSeconds(), minutes))) pending = minutes;   // the later threshold replaces the earlier one
             }
             // an alert that comes late (app started, threshold switched on inside the window) says the minutes that really are left
-            if (pending > 0) due.Add(new BossAlert(boss, at, Math.Min(pending, Math.Max(1, (int)Math.Ceiling((at - now).TotalMinutes)))));
+            if (pending > 0)
+            {
+                var left = at - now;
+                bool late = left < TimeSpan.FromMinutes(pending) - TimeSpan.FromSeconds(3);
+                if (late && left <= TimeSpan.FromMinutes(1) && chosen.Contains(0)) continue;   // the spawn's own alert comes within a minute: one ring, not "1분 전" and then the spawn
+                due.Add(new BossAlert(boss, at, Math.Min(pending, Math.Max(1, (int)Math.Ceiling(left.TotalMinutes)))));
+            }
         }
         // keep the set small: spawns long gone
         _fired.RemoveWhere(f => f.Spawn < now.ToUnixTimeSeconds() - 3600);

@@ -137,6 +137,8 @@ public sealed class Controller : IDisposable
         };
         _live.ShowSort((LiveSort)Math.Clamp(Settings.LiveSort, 0, 2));
         WindowPrefs.AlwaysOnTop = Settings.AlwaysOnTop;
+        WindowPrefs.AbyssInRecords = Settings.AbyssInRecords;
+        WindowPrefs.KillsByAbyss = Settings.KillListByAbyss;
         ApplyPanelOpacity();
         HookCharacterInfoPlace();
         _overlay.Show();
@@ -845,6 +847,8 @@ public sealed class Controller : IDisposable
     {
         WindowPrefs.AlwaysOnTop = Settings.AlwaysOnTop;
         WindowPrefs.SnapToEdges = Settings.SnapToEdges;
+        WindowPrefs.AbyssInRecords = Settings.AbyssInRecords;
+        WindowPrefs.KillsByAbyss = Settings.KillListByAbyss;
         foreach (Window w in Application.Current.Windows)
             if (w is OverlayWindow or KillListWindow or LiveCombatWindow or KillDetailWindow or CharacterInfoWindow) w.Topmost = Settings.AlwaysOnTop;
     }

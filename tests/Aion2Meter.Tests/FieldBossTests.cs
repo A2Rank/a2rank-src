@@ -119,6 +119,20 @@ public class FieldBossTests
     }
 
     [Fact]
+    public void An_app_started_seconds_before_a_spawn_rings_only_for_the_spawn()
+    {
+        var spawn = Game(10, 14, 13, 0);
+        var alerts = new BossAlerts();
+        int[] tenAndStart = [10, 0];
+        Assert.Empty(alerts.Poll([("감시자 카이라", spawn)], spawn.AddSeconds(-17), tenAndStart));           // no "1분 전" 17 seconds before
+        Assert.Equal(0, Assert.Single(alerts.Poll([("감시자 카이라", spawn)], spawn.AddSeconds(1), tenAndStart)).MinutesBefore);
+        // the start is not chosen: the late alert still comes (else nothing would)
+        Assert.Equal(1, Assert.Single(new BossAlerts().Poll([("감시자 카이라", spawn)], spawn.AddSeconds(-17), BossAlerts.Default)).MinutesBefore);
+        // a chosen 1 minute alert on time still rings
+        Assert.Equal(1, Assert.Single(new BossAlerts().Poll([("감시자 카이라", spawn)], spawn.AddSeconds(-59), [1, 0])).MinutesBefore);
+    }
+
+    [Fact]
     public void The_next_spawn_of_a_boss_alerts_again()
     {
         var alerts = new BossAlerts();
