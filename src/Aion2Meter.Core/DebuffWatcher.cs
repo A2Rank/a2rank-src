@@ -62,10 +62,56 @@ public sealed class DebuffWatcher
     /// Looks at one message; returns the name of the debuff when it just landed (a new application) on me or, with <paramref name="aimed"/> (the entity I aim at, 0/null: none), on that one:
     /// there it counts when the one who gave it and the one who got it are hostile to each other (a debuff of mine or of a friend on an enemy, an enemy's on a friend I aim at).
     /// </summary>
-    public string? Observe(GameMessage message, uint? self, DateTimeOffset time, Func<uint, bool> isEnemy, uint? aimed = null)
+    public string? Observe(GameMessage message, uint? self, DateTimeOffset time, Func<uint, bool> isEnemy, uint? aimed = null, Func<string, bool>? wanted = null)
     {
         if (self is not uint me) return null;
         uint target = aimed is uint a0 && a0 != me ? a0 : 0;
+        bool aimChanged = target != _lastAimed;
+        _lastAimed = target;
+        // What lands on anyone is remembered (the aim may come later): a debuff of one side on the other.
+        if (message is EffectAppliedMessage { Kind: 0x13 } e && e.Target != me && e.Source != e.Target && e.Source != 0 && isEnemy(e.Source) != isEnemy(e.Target)) Remember(e, time, target);
+        var told = Land(message, me, target, time, isEnemy);
+        // I aimed at one that already has a debuff (as long as enough of it is left): told once, as if it had landed now
+        if (told is null && aimChanged && target != 0) told = AlreadyOn(target, time, wanted);
+        return told;
+    }
+
+    /// <summary>A debuff that a message told landed on <paramref name="e"/>.Target: how long it lasts, and whether it was told already.</summary>
+    private sealed class Active { public DateTimeOffset Applied, Until; public bool Told; }
+
+    /// <summary>An aimed one that has a debuff with less than this left is not told (the sound would come after it ended).</summary>
+    public static readonly TimeSpan MinLeft = TimeSpan.FromSeconds(0.5);
+
+    private readonly Dictionary<(string Name, uint Target), Active> _active = [];
+    private uint _lastAimed;
+
+    private void Remember(EffectAppliedMessage e, DateTimeOffset time, uint aimed)
+    {
+        string name = NameOf(e, time);
+        if (FieldNames.Contains(name)) return;
+        if (_active.Count > 256) foreach (var key in _active.Where(x => x.Value.Until < time).Select(x => x.Key).ToList()) _active.Remove(key);
+        var until = time + TimeSpan.FromMilliseconds(e.DurationMs);
+        if (_active.TryGetValue((name, e.Target), out var known) && time - known.Applied <= Debounce)
+            known.Until = known.Until > until ? known.Until : until;               // the second effect of the same skill
+        else
+            _active[(name, e.Target)] = known = new Active { Applied = time, Until = until };
+        if (e.Target == aimed) known.Told = true;                                   // it landed on the one I aim at now: the usual alert, not one for the aim
+    }
+
+    private string? AlreadyOn(uint target, DateTimeOffset time, Func<string, bool>? wanted)
+    {
+        foreach (var (key, active) in _active)
+            if (key.Target == target && !active.Told && active.Until - time >= MinLeft && (wanted?.Invoke(key.Name) ?? true))
+            {
+                active.Told = true;
+                LastOnMe = false;
+                return key.Name;
+            }
+        return null;
+    }
+
+    private string? Land(GameMessage message, uint me, uint target, DateTimeOffset time, Func<uint, bool> isEnemy)
+    {
         // me: from an enemy (my own summons are not); the aimed one: from a side the other way round
         bool Lands(uint to, uint from) => from != to && from != 0 && (to == me ? from != me && isEnemy(from) : to == target && isEnemy(from) != isEnemy(to));
         switch (message)
@@ -119,6 +165,8 @@ public sealed class DebuffWatcher
 
     public void Clear()
     {
+        _active.Clear();
+        _lastAimed = 0;
         _lastTick.Clear();
         _lastAlert.Clear();
         _seen.Clear();

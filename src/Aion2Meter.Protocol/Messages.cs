@@ -236,11 +236,23 @@ public static class MessageParser
         return entries.Count == 0 ? null : new EventScheduleMessage(entries);
     }
 
-    /// <summary>1B 56 (43 bytes): 01 01 00, u32 (slot), 00, u16, 00, u32 item, u32 count now (the new total, also when it went down), ... (2026-12-01).</summary>
-    private static ItemCountMessage? ParseItemCount(ReadOnlySpan<byte> m) =>
-        m.Length == 43 && m[2] == 1 && m[3] == 1 && m[4] == 0
-            ? new ItemCountMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[13..]), BinaryPrimitives.ReadUInt32LittleEndian(m[17..]))
-            : null;
+    /// <summary>
+    /// 1B 56: a varint (how many items it holds), then the items. One item (43 bytes): 01 01 00, u32 (slot), 00, u16, 00, u32 item, u32 count now (the new total, also
+    /// when it went down), ... Many (131 on 2026-12-01 23:39, 9 KB, after a box was opened): all the items again, like 11 56: only the baseline (2026-12-01).
+    /// </summary>
+    private static ItemCountMessage? ParseItemCount(ReadOnlySpan<byte> m)
+    {
+        if (m.Length == 43 && m[2] == 1 && m[3] == 1 && m[4] == 0)
+            return new ItemCountMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[13..]), BinaryPrimitives.ReadUInt32LittleEndian(m[17..]));
+        int count = 0, shift = 0, p = 2;
+        for (; p < m.Length && p < 5; p++)
+        {
+            count |= (m[p] & 0x7F) << shift;
+            shift += 7;
+            if ((m[p] & 0x80) == 0) { p++; break; }
+        }
+        return count > 4 ? ParseItemList(m) : null;   // (a few items at once are not read: only the single item and the whole list are known)
+    }
 
     /// <summary>11 56 (the items I carry, several KB): only the Abyss points are looked for, as the item number followed by the count.</summary>
     private static ItemCountMessage? ParseItemList(ReadOnlySpan<byte> m)

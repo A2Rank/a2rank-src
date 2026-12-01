@@ -8,6 +8,7 @@
         <!-- Replaced at run time with PanelBaseBrush at the chosen opacity. -->
         <SolidColorBrush x:Key="PanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="KillListPanelBrush" Color="#F70F141A" />
+        <SolidColorBrush x:Key="LivePanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="PanelEdgeBrush" Color="#2E5EEAD4" />
         <SolidColorBrush x:Key="TileBrush" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="LineBrush" Color="#1FFFFFFF" />

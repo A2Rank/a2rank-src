@@ -27,6 +27,11 @@ Set-Content $notes $section -Encoding UTF8
 dotnet publish $project -c Release -r win-x64 --self-contained -p:Version=$Version -o $publish
 if ($LASTEXITCODE) { throw 'publish failed' }
 
+# Code for development builds (DEVBUILD) must not be in what ships: its names are not in a release build's assemblies.
+foreach ($dll in (Get-ChildItem $publish -File | Where-Object { $_.Name -like 'A2Rank*.dll' -or $_.Name -like 'Aion2Meter*.dll' })) {
+    if ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($dll.FullName)).Contains('RecordAll')) { throw "development-only code (RecordAll) is in $($dll.Name): was it built with -p:DevBuild=true?" }
+}
+
 # Obfuscation is OFF by default (readable build, decided 2026-11-21). With -Obfuscate: obfuscate the upload code only (build\obfuscar.xml: DataUploader and WindowUploader in A2Rank.dll: names and strings hidden); the rest of the program and the
 # Protocol, Capture and Core assemblies stay readable on purpose. Pass -Obfuscate to turn it on.
 if ($Obfuscate) {

@@ -20,11 +20,21 @@ public partial class SettingsWindow : Window
     {
         _controller = controller;
         InitializeComponent();
+        MakeCardsCollapsible(PageDebuff);
         var s = controller.Settings;
         AutoStart.IsChecked = s.AutoStart;
         RunAtLogin.IsChecked = s.RunAtLogin;
         AutoUpdate.IsChecked = s.AutoUpdate;
         Record.IsChecked = s.RecordPackets;
+#if DEVBUILD
+        if (_recordAll is null)
+        {
+            _recordAll = new CheckBox { Content = "(개발 빌드) 전투가 아니어도 패킷을 계속 녹화 (파일이 빨리 커집니다, 다음 측정 시작부터)", Margin = new Thickness(0, 4, 0, 0) };
+            _recordAll.Click += OnChanged;
+            if (Record.Parent is Panel panel) panel.Children.Insert(panel.Children.IndexOf(Record) + 1, _recordAll);
+        }
+        _recordAll.IsChecked = s.RecordAll;
+#endif
         Keep7.IsChecked = s.NameKeepDays == 7;
         Keep30.IsChecked = s.NameKeepDays == 30;
         KeepForever.IsChecked = s.NameKeepDays is not (7 or 30);
@@ -90,6 +100,10 @@ public partial class SettingsWindow : Window
         KillPassOpacitySlider.Value = Math.Round((s.KillListPassthroughOpacity ?? s.PassthroughOpacity) * 100);
         KillOpacityText.Text = $"{KillOpacitySlider.Value:0}%";
         KillPassOpacityText.Text = $"{KillPassOpacitySlider.Value:0}%";
+        LiveOpacitySlider.Value = Math.Round((s.LiveOpacity ?? s.KillListOpacity ?? s.PanelOpacity) * 100);
+        LivePassOpacitySlider.Value = Math.Round((s.LivePassthroughOpacity ?? s.KillListPassthroughOpacity ?? s.PassthroughOpacity) * 100);
+        LiveOpacityText.Text = $"{LiveOpacitySlider.Value:0}%";
+        LivePassOpacityText.Text = $"{LivePassOpacitySlider.Value:0}%";
         Hotkeys.IsChecked = s.Hotkeys;
         (s.ResetMode == ResetMode.RankingReset ? ModeRanking : ModeHour).IsChecked = true;
         ThresholdText.Text = $"{s.PinThreshold}회";
@@ -324,8 +338,143 @@ public partial class SettingsWindow : Window
     /// The lists: the debuffs known by name, per class (<see cref="DebuffWatcher.Catalog"/>), and below them the others that were chosen (and, for the one on me, that landed on me since the start;
     /// new ones are added while the window is open).
     /// </summary>
+    private void OnSelfBuffChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender is CheckBox { IsChecked: true } && sender != SelfBuffAlert) SelfBuffAlert.IsChecked = true;   // a buff was ticked: the alert is switched on with it
+        string[] names = [.. new[] { (SelfBuffGuwon, "구원"), (SelfBuffGyegye, "결계의 주문") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
+        _controller.SetSelfBuffAlert(SelfBuffAlert.IsChecked == true, names);
+        RefreshSelfBuff();
+    }
+
+    private void OnSelfBuffVolume(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (SelfBuffVolumeText is null) return; // during InitializeComponent
+        SelfBuffVolumeText.Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+        _controller.SetSelfBuffVolume((int)e.NewValue);
+    }
+
+    private void OnSelfBuffVolumeDone(object sender, MouseButtonEventArgs e) => _controller.PlaySelfBuffPreview();
+
+    private void OnSelfBuffTest(object sender, RoutedEventArgs e) => _controller.PlaySelfBuffPreview();
+
+    private void RefreshSelfBuff()
+    {
+        var s = _controller.Settings;
+        SelfBuffAlert.IsChecked = s.SelfBuffAlert;
+        SelfBuffGuwon.IsChecked = s.SelfBuffNames.Contains("구원");
+        SelfBuffGyegye.IsChecked = s.SelfBuffNames.Contains("결계의 주문");
+        SelfBuffVolumeSlider.IsEnabled = s.SelfBuffAlert;
+        if (SelfBuffVolumeSlider.Value != s.SelfBuffVolume) SelfBuffVolumeSlider.Value = s.SelfBuffVolume;
+        SelfBuffVolumeText.Text = $"{s.SelfBuffVolume}%";
+    }
+
+    private void OnTargetBuffChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender is CheckBox { IsChecked: true } && sender != TargetBuffAlert) TargetBuffAlert.IsChecked = true;   // a buff was ticked: the alert is switched on with it
+        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
+        _controller.SetTargetBuffAlert(TargetBuffAlert.IsChecked == true, names);
+        RefreshTargetBuff();
+    }
+
+    private void OnTargetBuffVolume(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (TargetBuffVolumeText is null) return; // during InitializeComponent
+        TargetBuffVolumeText.Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+        _controller.SetTargetBuffVolume((int)e.NewValue);
+    }
+
+    private void OnTargetBuffVolumeDone(object sender, MouseButtonEventArgs e) => _controller.PlayTargetBuffPreview();
+
+    private void OnTargetBuffTest(object sender, RoutedEventArgs e) => _controller.PlayTargetBuffPreview();
+
+    private void RefreshTargetBuff()
+    {
+        var s = _controller.Settings;
+        TargetBuffAlert.IsChecked = s.TargetBuffAlert;
+        TargetBuffGuwon.IsChecked = s.TargetBuffNames.Contains("구원");
+        TargetBuffGeunseong.IsChecked = s.TargetBuffNames.Contains("근성");
+        TargetBuffGyegye.IsChecked = s.TargetBuffNames.Contains("결계의 주문");
+        TargetBuffVolumeSlider.IsEnabled = s.TargetBuffAlert;
+        if (TargetBuffVolumeSlider.Value != s.TargetBuffVolume) TargetBuffVolumeSlider.Value = s.TargetBuffVolume;
+        TargetBuffVolumeText.Text = $"{s.TargetBuffVolume}%";
+    }
+
+#if DEVBUILD
+    private CheckBox? _recordAll;
+#endif
+
+    // ---- the blocks of the "부가기능" tab (PageDebuff): a click on the title folds or opens one; what is open is kept in the settings (all folded at first)
+    private readonly List<(TextBlock Header, string Title, CheckBox? Main, StackPanel Body)> _cards = [];
+
+    private void MakeCardsCollapsible(Panel page)
+    {
+        foreach (var card in page.Children.OfType<Border>())
+        {
+            if (card.Child is not StackPanel inner || inner.Children.Count < 2 || inner.Children[0] is not TextBlock header) continue;
+            string title = header.Text;
+            // everything under the title goes into one panel, so that folding it does not touch what the code shows or hides inside it
+            var body = new StackPanel();
+            foreach (var child in inner.Children.OfType<UIElement>().Skip(1).ToList()) { inner.Children.Remove(child); body.Children.Add(child); }
+            inner.Children.Add(body);
+            header.Cursor = Cursors.Hand;
+            header.ToolTip = "누르면 접거나 펼칩니다";
+            var main = body.Children.OfType<CheckBox>().FirstOrDefault();
+            _cards.Add((header, title, main, body));
+            header.MouseLeftButtonUp += (_, _) =>
+            {
+                var open = _controller.Settings.OpenCards.ToHashSet();
+                if (!open.Add(title)) open.Remove(title);
+                _controller.SetOpenCards([.. open]);
+                UpdateCardHeaders();
+            };
+        }
+        page.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => Dispatcher.BeginInvoke(UpdateCardHeaders)));   // (a switch was clicked: the "켜짐" of the title)
+        UpdateCardHeaders();
+    }
+
+    /// <summary>The title of every block: the arrow of its state and "켜짐" when its switch is on.</summary>
+    private void UpdateCardHeaders()
+    {
+        var open = _controller.Settings.OpenCards;
+        foreach (var (header, title, main, body) in _cards)
+        {
+            bool isOpen = open.Contains(title);
+            body.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
+            header.Text = (isOpen ? "▾ " : "▸ ") + title + (main?.IsChecked == true ? "   · 켜짐" : "");
+        }
+    }
+
+    private bool _loadingTones;
+
+    /// <summary>The list of sounds of every alert, with the one that is set (without playing it).</summary>
+    private void LoadTones()
+    {
+        var s = _controller.Settings;
+        _loadingTones = true;
+        foreach (var (box, tone) in new[] { (BossTone, s.BossTone), (TargetTone, s.TargetTone), (DebuffTone, s.DebuffTone), (TargetDebuffTone, s.TargetDebuffTone), (TargetBuffTone, s.TargetBuffTone), (SelfBuffTone, s.SelfBuffTone) })
+        {
+            if (box.Items.Count == 0) foreach (var name in AlertTone.ToneNames) box.Items.Add(name);
+            box.SelectedIndex = Math.Clamp(tone, 0, AlertTone.ToneNames.Length - 1);
+        }
+        _loadingTones = false;
+    }
+
+    private void OnToneChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingTones || _loading || sender is not ComboBox { Tag: string alert, SelectedIndex: >= 0 } box) return;
+        _controller.SetTone(alert, box.SelectedIndex);
+    }
+
     private void RefreshDebuff()
     {
+        LoadTones();
+        RefreshTargetBuff();
+        RefreshSelfBuff();
+        UpdateCardHeaders();
         var s = _controller.Settings;
         Refresh(Mine, s.DebuffAlert, s.DebuffNames, s.DebuffVolume, _controller.DebuffsSeen, OnDebuffChanged);
         Refresh(Aimed, s.TargetDebuffAlert, s.TargetDebuffNames, s.TargetDebuffVolume, [], OnTargetDebuffChanged);
@@ -638,6 +787,12 @@ public partial class SettingsWindow : Window
         var shown = s.LiveRatesSame ? RateOptions.Names.Where(n => Chosen(s.LiveDealtRates, n)) : s.LiveReceivedRates;
         foreach (var box in LiveRxPanel.Children.OfType<CheckBox>()) box.IsChecked = shown.Contains((string)box.Tag);
         LiveRxPanel.IsEnabled = !s.LiveRatesSame;
+        // a line that is not shown has no hit rates to choose: its choices are greyed and locked
+        LiveDealtRatesPanel.IsEnabled = s.LiveDealt;
+        LiveDealtRatesCaption.Opacity = s.LiveDealt ? 1 : 0.4;
+        LiveRatesSame.IsEnabled = s.LiveReceived;
+        LiveRxBox.IsEnabled = s.LiveReceived;
+        LiveRxCaption.Opacity = s.LiveReceived ? 1 : 0.4;
     }
 
     private static bool Chosen(RateOptions r, string name) => name switch
@@ -654,6 +809,9 @@ public partial class SettingsWindow : Window
         s.RunAtLogin = RunAtLogin.IsChecked == true;
         s.AutoUpdate = AutoUpdate.IsChecked == true;
         s.RecordPackets = Record.IsChecked == true;
+#if DEVBUILD
+        if (_recordAll is not null) s.RecordAll = _recordAll.IsChecked == true;
+#endif
         s.ShowKillList = ShowKillList.IsChecked == true;
         s.AlwaysOnTop = AlwaysOnTop.IsChecked == true;
         s.OnlyWithGame = OnlyWithGame.IsChecked == true;
@@ -722,6 +880,15 @@ public partial class SettingsWindow : Window
         (passthrough ? KillPassOpacityText : KillOpacityText).Text = $"{e.NewValue:0}%";
         if (_loading) return;
         _controller.SetKillListOpacity(e.NewValue / 100, passthrough);
+    }
+
+    private void OnLiveOpacity(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (LiveOpacityText is null || LivePassOpacityText is null) return; // during InitializeComponent
+        bool passthrough = sender == LivePassOpacitySlider;
+        (passthrough ? LivePassOpacityText : LiveOpacityText).Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+        _controller.SetLiveOpacity(e.NewValue / 100, passthrough);
     }
 
     private void OnMode(object sender, RoutedEventArgs e)

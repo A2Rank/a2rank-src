@@ -40,6 +40,14 @@ public sealed class CaptureService : IDisposable
     public string? RecordingPath => _recordingPath;
     private string? _recordingPath;
 
+#if DEVBUILD
+    /// <summary>Every frame is recorded, fight or not (a development build, for analysis): a file is open from the first frame on, and only the size of a file ends it.</summary>
+    public volatile bool RecordAll;
+    private bool RecordEverything => RecordAll;
+#else
+    private static bool RecordEverything => false;   // (the release build cannot record everything: the switch is not compiled in)
+#endif
+
     /// <summary>Recording is on: a file is started with the next fight.</summary>
     public bool RecordingArmed => _recordFolder is not null;
 
@@ -134,7 +142,7 @@ public sealed class CaptureService : IDisposable
     {
         lock (_lock)
         {
-            if (_recorder is not null && Environment.TickCount64 - _lastCombat > Tail.TotalMilliseconds) CloseRecording();
+            if (_recorder is not null && !RecordEverything && Environment.TickCount64 - _lastCombat > Tail.TotalMilliseconds) CloseRecording();
         }
     }
 
@@ -201,11 +209,11 @@ public sealed class CaptureService : IDisposable
             _ring.Enqueue(frame);
             _ringBytes += frame.Data.Length;
             while (_ring.Count > 0 && (frame.Time - _ring.Peek().Time > PreRoll || _ringBytes > RingLimit)) _ringBytes -= _ring.Dequeue().Data.Length;
-            if (combat) OpenRecording();
+            if (combat || RecordEverything) OpenRecording();
             return;
         }
         Write(frame);
-        if (!combat && now - _lastCombat > Tail.TotalMilliseconds) CloseRecording();
+        if (!combat && !RecordEverything && now - _lastCombat > Tail.TotalMilliseconds) CloseRecording();
     }
 
     /// <summary>A blow, a dodge or a death in which I am the one who hits or is hit (anything, as long as I am not known yet).</summary>

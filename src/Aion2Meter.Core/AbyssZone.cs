@@ -7,11 +7,11 @@ public static class AbyssZones
 {
     /// <summary>
     /// Abyss points per rank point of a player kill (2026-12-01 recordings): in the Abyss 1.45 and, once the weekly limit is full, a tenth of it (0.145);
-    /// in 시공 2.30 and, once the limit is full, 0.21 to 0.23. Monsters give another share (2.14 in the Abyss, 중층): but 시공 gives points for players only, so
+    /// in 시공 2.30 and, once the limit is full, 0.21 to 0.23 or 0.30 (both seen in 시공 on 2026-12-01, 0.30 from 23:43 on). Monsters give another share (2.14 in the Abyss, 중층): but 시공 gives points for players only, so
     /// what came with a monster is the Abyss whatever the share.
     /// </summary>
     private static readonly (double Ratio, AbyssZone Zone)[] Known =
-        [(1.45, AbyssZone.Abyss), (0.145, AbyssZone.Abyss), (2.30, AbyssZone.Sigong), (0.21, AbyssZone.Sigong), (0.23, AbyssZone.Sigong)];
+        [(1.45, AbyssZone.Abyss), (0.145, AbyssZone.Abyss), (2.30, AbyssZone.Sigong), (0.21, AbyssZone.Sigong), (0.23, AbyssZone.Sigong), (0.30, AbyssZone.Sigong)];
 
     /// <summary>The zone a kill's <paramref name="abyss"/> points belong to, or <see cref="AbyssZone.Unknown"/> when no ratio fits or two zones fit (small amounts round alike).</summary>
     /// <param name="monster">The rank points came from a monster I killed (not from a player).</param>

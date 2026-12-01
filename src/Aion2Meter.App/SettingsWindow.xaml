@@ -85,6 +85,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <!-- locked: the whole control (box and text) is dim and the hand cursor is gone -->
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Radio button: ring with an accent dot -->
@@ -111,6 +118,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <!-- locked: the whole control (box and text) is dim and the hand cursor is gone -->
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Text box used for recording shortcuts -->
@@ -296,8 +310,8 @@
                                 <RadioButton x:Name="KillBasisRank" Content="랭포 기준" GroupName="KillBasis" Click="OnChanged" Margin="0,0,16,0" />
                                 <RadioButton x:Name="KillBasisAbyss" Content="어포 기준 (처치마다 얻은 어비스 포인트)" GroupName="KillBasis" Click="OnChanged" />
                             </StackPanel>
-                            <CheckBox x:Name="AbyssInRecords" Content="내 기록에 구간마다 얻은 어비스 포인트를 어비스·시공으로 나눠 표시" Click="OnChanged" Margin="0,4,0,0" />
-                            <TextBlock Text="사냥으로 얻은 것만 셉니다 (구매로 줄어든 것, 상자·우편으로 얻은 것, 앱이 꺼진 동안은 제외). 어비스·시공은 함께 오른 랭킹 포인트와의 비율로 가르고, 알 수 없는 것은 '구분 못 함'입니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" />
+                            <CheckBox x:Name="AbyssInRecords" Content="내 기록에 구간마다 얻은 어비스 포인트 표시 (랭포 기준 / 어포 기준 버튼)" Click="OnChanged" Margin="0,4,0,0" />
+                            <TextBlock Text="랭킹 포인트와 함께 오른 어비스 포인트만 셉니다 (구매로 줄어든 것, 상자·우편으로 얻은 것, 앱이 꺼진 동안은 제외)." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}">
@@ -384,7 +398,7 @@
                                 <Slider x:Name="KillPassOpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnKillListOpacity" />
                             </DockPanel>
-                            <TextBlock Text="표시창과 따로 정합니다. 건드리기 전에는 표시창과 같은 값을 따라갑니다." Style="{StaticResource Note}" />
+                            <TextBlock Text="표시창과 따로 정합니다. 건드리기 전에는 표시창과 같은 값을 따라갑니다. (실시간 전투 창은 아래 실시간 전투 카드에서 따로 정합니다.)" Style="{StaticResource Note}" />
                         </StackPanel>
                     </Border>
 
@@ -403,7 +417,7 @@
                                 <CheckBox x:Name="LiveBars" Content="막대" Click="OnChanged" Margin="0,3,16,3" />
                             </WrapPanel>
                             <TextBlock x:Name="LiveDealtRatesCaption" Text="준 피해 줄의 적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
-                            <WrapPanel Margin="24,2,0,0">
+                            <WrapPanel x:Name="LiveDealtRatesPanel" Margin="24,2,0,0">
                                 <CheckBox x:Name="LiveCrit" Content="크리" Click="OnChanged" Margin="0,3,16,3" />
                                 <CheckBox x:Name="LiveBack" Content="후방" Click="OnChanged" Margin="0,3,16,3" />
                                 <CheckBox x:Name="LiveSmash" Content="강타" Click="OnChanged" Margin="0,3,16,3" />
@@ -418,7 +432,7 @@
                             </WrapPanel>
                             <CheckBox x:Name="LiveRatesSame" Content="받은 피해 줄도 위와 똑같이 보여 줌" Click="OnChanged" Margin="24,6,0,0" />
                             <StackPanel x:Name="LiveRxBox" Margin="0,2,0,0">
-                                <TextBlock Text="받은 피해 줄의 적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
+                                <TextBlock x:Name="LiveRxCaption" Text="받은 피해 줄의 적중률 (작은 글씨)" Style="{StaticResource Note}" Margin="24,4,0,0" />
                                 <WrapPanel x:Name="LiveRxPanel" Margin="24,2,0,0">
                                     <CheckBox Tag="Crit" Content="크리" Click="OnChanged" Margin="0,3,16,3" />
                                     <CheckBox Tag="Back" Content="후방" Click="OnChanged" Margin="0,3,16,3" />
@@ -447,6 +461,20 @@
                                 <Slider x:Name="LiveHoldSlider" Minimum="5" Maximum="300" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnLiveHold" />
                             </DockPanel>
+                            <TextBlock Text="실시간 전투 창 배경 불투명도" Style="{StaticResource Section}" Margin="0,14,0,4" />
+                            <DockPanel>
+                                <TextBlock Text="평소" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="LiveOpacityText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="LiveOpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnLiveOpacity" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="마우스 통과 중" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="LivePassOpacityText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="LivePassOpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnLiveOpacity" />
+                            </DockPanel>
+                            <TextBlock Text="처치 명단과 따로 정합니다. 건드리기 전에는 처치 명단과 같은 값을 따라갑니다." Style="{StaticResource Note}" />
                         </StackPanel>
                     </Border>
 
@@ -489,6 +517,10 @@
                                 <Slider x:Name="BossVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnBossVolume" PreviewMouseLeftButtonUp="OnBossVolumeDone" />
                             </DockPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="BossTone" Tag="boss" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
+                            </DockPanel>
                             <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="알림은 표시창 위에 5초간 뜨고 소리가 한 번 납니다. 같은 시각의 알림은 하나로 합쳐집니다. 표시창을 숨기면 트레이 알림으로 나옵니다." />
                             <Button Content="알림 시험" Click="OnBossTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
 
@@ -515,6 +547,10 @@
                                 <Slider x:Name="TargetVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnTargetVolume" PreviewMouseLeftButtonUp="OnTargetVolumeDone" />
                             </DockPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="TargetTone" Tag="target" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
+                            </DockPanel>
                             <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="상대를 조준하는 순간 알립니다. 앱을 켜기 전부터 보이던 상대는 직업을 몰라서 알리지 않습니다." />
                             <Button Content="알림음 듣기" Click="OnTargetTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
@@ -532,8 +568,35 @@
                                 <Slider x:Name="DebuffVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnDebuffVolume" PreviewMouseLeftButtonUp="OnDebuffVolumeDone" />
                             </DockPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="DebuffTone" Tag="debuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
+                            </DockPanel>
                             <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="적이 나에게 거는 디버프 중 고른 것이 걸리는 순간 한 번 알립니다. 효과가 아니라 스킬 이름으로 고르며, 지속 피해는 풀렸다 다시 걸릴 때만 다시 알립니다. 장판과 아군 효과는 알리지 않습니다." />
                             <Button Content="알림음 듣기" Click="OnDebuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- Buff alert: on me -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="나에게 걸린 버프 알림" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="SelfBuffAlert" Content="다른 사람이 건 선택한 버프가 나에게 걸리면 짧은 알림음" Click="OnSelfBuffChanged" />
+                            <StackPanel Orientation="Horizontal" Margin="24,6,0,0">
+                                <CheckBox x:Name="SelfBuffGuwon" Content="구원" Click="OnSelfBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="SelfBuffGyegye" Content="결계의 주문" Click="OnSelfBuffChanged" />
+                            </StackPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SelfBuffVolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="SelfBuffVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnSelfBuffVolume" PreviewMouseLeftButtonUp="OnSelfBuffVolumeDone" />
+                            </DockPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="SelfBuffTone" Tag="selfBuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="치유성의 구원이나 호법성의 결계의 주문이 나에게 걸리는 순간 한 번 알립니다. 내가 나에게 쓴 것은 알리지 않습니다." />
+                            <Button Content="알림음 듣기" Click="OnSelfBuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <!-- Debuff alert: the one I aim at -->
@@ -549,8 +612,36 @@
                                 <Slider x:Name="TargetDebuffVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnTargetDebuffVolume" PreviewMouseLeftButtonUp="OnTargetDebuffVolumeDone" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 상대에게 걸리는 디버프를 알립니다(아군을 조준하면 적이 건 것). 나에게 걸리는 디버프와 목록·소리 크기를 따로 정하고, 소리도 다릅니다." />
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="TargetDebuffTone" Tag="targetDebuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 상대에게 걸리는 디버프를 알립니다(아군을 조준하면 적이 건 것). 이미 걸려 있는 상대를 조준해도 남은 시간이 0.5초 이상이면 울립니다. 나에게 걸리는 디버프와 목록·소리 크기를 따로 정하고, 소리도 다릅니다." />
                             <Button Content="알림음 듣기" Click="OnTargetDebuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- Buff alert: the enemy I aim at -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="조준한 상대의 버프 알림" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="TargetBuffAlert" Content="내가 조준한 적에게 선택한 버프가 걸리면 짧은 알림음" Click="OnTargetBuffChanged" />
+                            <StackPanel Orientation="Horizontal" Margin="24,6,0,0">
+                                <CheckBox x:Name="TargetBuffGuwon" Content="구원" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffGeunseong" Content="근성" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffGyegye" Content="결계의 주문" Click="OnTargetBuffChanged" />
+                            </StackPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TargetBuffVolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="TargetBuffVolumeSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="OnTargetBuffVolume" PreviewMouseLeftButtonUp="OnTargetBuffVolumeDone" />
+                            </DockPanel>
+                            <DockPanel Margin="24,6,0,0">
+                                <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="TargetBuffTone" Tag="targetBuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 적(다른 종족 플레이어)이 구원(치유성), 근성(검성), 결계의 주문(호법성)을 받으면 알립니다. 이미 걸려 있는 적을 조준해도 남은 시간이 0.5초 이상이면 울립니다. 같은 구원은 한 번만 울립니다." />
+                            <Button Content="알림음 듣기" Click="OnTargetBuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                         </StackPanel>

@@ -52,7 +52,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource KillListPanelBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1"
+    <Border Background="{DynamicResource LivePanelBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1"
             CornerRadius="12" Padding="10,8,10,14"
             PreviewMouseLeftButtonDown="OnPress" PreviewMouseMove="OnMove" PreviewMouseLeftButtonUp="OnRelease">
         <DockPanel>

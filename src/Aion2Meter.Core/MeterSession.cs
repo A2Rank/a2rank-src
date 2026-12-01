@@ -607,7 +607,7 @@ public sealed class MeterSession
         }
         if (Abyss.OnPoint(token, total, time, exact) is not { } update) return;
         if (update.Rebased) AbyssBuckets.Interrupt(time);
-        if (update.Delta > 0) SaveGains(_pairer.AddAbyss(update.Delta, time));   // (a drop is a purchase: not counted)
+        if (update.Delta > 0) SaveGains(_pairer.AddAbyss(update.Delta, time, total, Math.Max(1, Party.Size)));   // (a drop is a purchase: not counted)
         Changed?.Invoke();
     }
 
@@ -661,6 +661,10 @@ public sealed class MeterSession
             _windowsDone = 0;
         }
     }
+
+    /// <summary>The period that is running now (one in which the rank points moved), as the record it will become; null when there is none.</summary>
+    public WindowRecord? CurrentWindow() =>
+        Character is not null && _windows.Current is { Events: > 0 } b && _windowTotals.TryGetValue(b, out var span) ? BuildWindow(b, span) : null;
 
     private WindowRecord BuildWindow(Bucket b, PeriodSpan span)
     {

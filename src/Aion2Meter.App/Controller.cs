@@ -20,6 +20,7 @@ public sealed class Controller : IDisposable
     private readonly ConcurrentQueue<CaptureEvent> _queue = new();
     private readonly TargetWatcher _targets = new();
     private readonly DebuffWatcher _debuffs = new();
+    private readonly BuffWatcher _buffs = new();
     private readonly CaptureService _capture = new();
     private readonly DispatcherTimer _pump = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -194,6 +195,9 @@ public sealed class Controller : IDisposable
         {
             try
             {
+#if DEVBUILD
+                _capture.RecordAll = RecordEverythingNow;
+#endif
                 if (_capture.Start(RecordingDirectory()) == 0)
                     CaptureProblem = "캡처할 수 있는 네트워크 장치가 없습니다.";
             }
@@ -338,6 +342,16 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
+    /// <summary>The live fight window's own opacity; a value of null in the settings means "same as the kill list".</summary>
+    public void SetLiveOpacity(double opacity, bool passthrough)
+    {
+        opacity = Math.Clamp(opacity, 0.2, 1);
+        if (passthrough) Settings.LivePassthroughOpacity = opacity;
+        else Settings.LiveOpacity = opacity;
+        ApplyPanelOpacity();
+        SaveSettings();
+    }
+
     private void ApplyPanelOpacity()
     {
         var color = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("PanelBaseBrush")).Color;
@@ -345,6 +359,7 @@ public sealed class Controller : IDisposable
         double killList = (ThroughOthers ? Settings.KillListPassthroughOpacity : Settings.KillListOpacity) ?? (Settings.PassthroughMainOnly ? Settings.PanelOpacity : overlay);
         Application.Current.Resources["PanelBrush"] = PanelBrush(color, overlay);
         Application.Current.Resources["KillListPanelBrush"] = PanelBrush(color, killList);
+        Application.Current.Resources["LivePanelBrush"] = PanelBrush(color, (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
     }
 
     private static System.Windows.Media.SolidColorBrush PanelBrush(System.Windows.Media.Color color, double opacity)
@@ -501,9 +516,20 @@ public sealed class Controller : IDisposable
             _myRecords.Activate();
             return;
         }
-        _myRecords = new RecordsWindow(this);
-        _myRecords.Closed += (_, _) => _myRecords = null;
-        _myRecords.Show();
+        var window = _myRecords = new RecordsWindow(this);
+        if (Settings is { RecordsLeft: { } l, RecordsTop: { } t, RecordsWidth: { } w, RecordsHeight: { } h })
+            WindowPlace.Fit(window, new Rect(l, t, w, h));
+        void Remember(bool flush)
+        {
+            if (!window.IsLoaded || window.WindowState != WindowState.Normal) return;
+            (Settings.RecordsLeft, Settings.RecordsTop, Settings.RecordsWidth, Settings.RecordsHeight) = (window.Left, window.Top, window.Width, window.Height);
+            if (flush) SaveSettings();
+        }
+        window.LocationChanged += (_, _) => Remember(false);
+        window.SizeChanged += (_, _) => Remember(false);
+        window.Closing += (_, _) => Remember(true);
+        window.Closed += (_, _) => { if (_myRecords == window) _myRecords = null; };
+        window.Show();
         _myRecords.Activate();
     }
 
@@ -579,12 +605,17 @@ public sealed class Controller : IDisposable
     /// </summary>
     private void KeepRecordingsSmall()
     {
-        if (!Settings.RecordPackets) return;
+        if (!Settings.RecordPackets && !RecordEverythingNow) return;
         try
         {
+#if DEVBUILD
+            long limit = RecordEverythingNow ? RecordingFolder.DevLimitBytes : RecordingFolder.LimitBytes;
+#else
+            const long limit = RecordingFolder.LimitBytes;
+#endif
             if (_capture.RecordingPath is { } current && File.Exists(current) && new FileInfo(current).Length > RecordingFolder.MaxFileBytes) CutRecording();
-            var (deleted, freed) = RecordingFolder.Trim(EffectiveRecordingFolder, RecordingFolder.LimitBytes, _capture.RecordingPath);
-            if (deleted > 0) Log.Write($"recordings: over {RecordingFolder.LimitBytes / 1048576} MB, deleted the {deleted} oldest ({freed / 1048576} MB)");
+            var (deleted, freed) = RecordingFolder.Trim(EffectiveRecordingFolder, limit, _capture.RecordingPath);
+            if (deleted > 0) Log.Write($"recordings: over {limit / 1048576} MB, deleted the {deleted} oldest ({freed / 1048576} MB)");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -595,6 +626,12 @@ public sealed class Controller : IDisposable
     /// <summary>Where raw packet recordings go: the chosen folder, or the default one in the app data folder.</summary>
     public string EffectiveRecordingFolder => Settings.RecordingFolder ?? Paths.Recordings;
 
+#if DEVBUILD
+    private bool RecordEverythingNow => Settings.RecordAll;
+#else
+    private static bool RecordEverythingNow => false;   // (not compiled in: only a build for development can record everything)
+#endif
+
     /// <summary>Set when the chosen recording folder could not be used at the last start and the default was used instead.</summary>
     public string? RecordingNote { get; private set; }
 
@@ -602,7 +639,7 @@ public sealed class Controller : IDisposable
     private string? RecordingDirectory()
     {
         RecordingNote = null;
-        if (!Settings.RecordPackets) return null;
+        if (!Settings.RecordPackets && !RecordEverythingNow) return null;
         var folder = EffectiveRecordingFolder;
         if (RecordingFolder.Check(folder) is null) return folder;
         Log.Write($"recording folder {folder}: not usable, using the default");
@@ -733,6 +770,9 @@ public sealed class Controller : IDisposable
 
     public void SettingsChanged()
     {
+#if DEVBUILD
+        _capture.RecordAll = RecordEverythingNow;
+#endif
         ApplyTopmost();
         Native.SetClickThrough(_killList, ThroughOthers);
         Native.SetClickThrough(_live, ThroughOthers);
@@ -789,7 +829,9 @@ public sealed class Controller : IDisposable
             try
             {
                 Session.Handle(e);
-                if (e is MessageEvent { Message: var message } && _debuffs.Observe(message, Session.Matcher.SelfEntity, e.Time, Session.Matcher.IsEnemy, Settings.TargetDebuffAlert ? _targets.Aimed : (uint?)null) is { } debuff) OnDebuff(debuff, _debuffs.LastOnMe);
+                if (Settings.SelfBuffAlert && e is MessageEvent { Message: var selfBuffMessage } && _buffs.ObserveSelf(selfBuffMessage, Session.Matcher.SelfEntity, e.Time) is { } ownBuff) OnSelfBuff(ownBuff);
+                if (Settings.TargetBuffAlert && e is MessageEvent { Message: var buffMessage } && _buffs.Observe(buffMessage, _targets.Aimed, e.Time, Session.Matcher.IsEnemy) is { } buff) OnTargetBuff(buff);
+                if (e is MessageEvent { Message: var message } && _debuffs.Observe(message, Session.Matcher.SelfEntity, e.Time, Session.Matcher.IsEnemy, Settings.TargetDebuffAlert ? _targets.Aimed : (uint?)null, n => Settings.TargetDebuffNames.Contains(n)) is { } debuff) OnDebuff(debuff, _debuffs.LastOnMe);
             }
             catch (Exception ex)
             {
@@ -991,7 +1033,7 @@ public sealed class Controller : IDisposable
         _overlay.ShowBossBanner(alert.Text);
         if (!ShowOverlays) _tray?.ShowBalloonTip(8000, "필드보스", alert.Text, Forms.ToolTipIcon.Info);
         if (!Settings.BossSound) return;
-        BossSound.Play(1, Settings.BossVolume);   // every alert rings once
+        BossSound.PlayTone(Settings.BossTone, Settings.BossVolume);   // every alert rings once
     }
 
 
@@ -1002,7 +1044,7 @@ public sealed class Controller : IDisposable
             Log.Write($"target alert: class unknown for {who.Id} (identity messages seen {_targets.Identities}, biggest number {_targets.MaxSeen}, targets {_targets.Targets})");
         if (!Settings.TargetAlert || who.ClassCode == 0 || !Settings.TargetClasses.Contains(who.ClassCode)) return;
         Log.Write($"target alert: {PlayerClass.Name(who.ClassCode)} ({who.Id})");
-        BossSound.PlayTarget(Settings.TargetVolume);
+        BossSound.PlayTone(Settings.TargetTone, Settings.TargetVolume);
     }
 
     /// <summary>A damaging effect of another player landed on me: a short tone when it is one the user chose (settings, "디버프 알림").</summary>
@@ -1012,15 +1054,83 @@ public sealed class Controller : IDisposable
         {
             if (!Settings.DebuffAlert || !Settings.DebuffNames.Contains(name)) return;
             Log.Write($"debuff alert (on me): {name}");
-            BossSound.PlayDebuff(Settings.DebuffVolume);
+            BossSound.PlayTone(Settings.DebuffTone, Settings.DebuffVolume);
         }
         else
         {
             if (!Settings.TargetDebuffAlert || !Settings.TargetDebuffNames.Contains(name)) return;
             Log.Write($"debuff alert (on the target): {name}");
-            BossSound.PlayTargetDebuff(Settings.TargetDebuffVolume);
+            BossSound.PlayTone(Settings.TargetDebuffTone, Settings.TargetDebuffVolume);
         }
     }
+
+    /// <summary>A buff landed on the enemy I aim at: a short tone when it is one the user chose (settings, "조준한 상대의 버프 알림").</summary>
+    private void OnTargetBuff(string name)
+    {
+        if (!Settings.TargetBuffAlert || !Settings.TargetBuffNames.Contains(name)) return;
+        Log.Write($"buff alert (on the target): {name}");
+        BossSound.PlayTone(Settings.TargetBuffTone, Settings.TargetBuffVolume);
+    }
+
+    /// <summary>A buff of another player landed on me: a short tone when it is one the user chose (settings, "나에게 걸린 버프 알림").</summary>
+    private void OnSelfBuff(string name)
+    {
+        if (!Settings.SelfBuffAlert || !Settings.SelfBuffNames.Contains(name)) return;
+        Log.Write($"buff alert (on me): {name}");
+        BossSound.PlayTone(Settings.SelfBuffTone, Settings.SelfBuffVolume);
+    }
+
+    public void SetSelfBuffAlert(bool enabled, string[] names)
+    {
+        (Settings.SelfBuffAlert, Settings.SelfBuffNames) = (enabled, names);
+        SaveSettings();
+    }
+
+    public void SetSelfBuffVolume(int volume)
+    {
+        Settings.SelfBuffVolume = Math.Clamp(volume, 0, 100);
+        SaveSettings();
+    }
+
+    public void PlaySelfBuffPreview() => BossSound.PlayTone(Settings.SelfBuffTone, Settings.SelfBuffVolume);
+
+    /// <summary>The blocks of the "부가기능" tab that are open.</summary>
+    public void SetOpenCards(string[] titles)
+    {
+        Settings.OpenCards = titles;
+        SaveSettings();
+    }
+
+    public void SetTargetBuffAlert(bool enabled, string[] names)
+    {
+        (Settings.TargetBuffAlert, Settings.TargetBuffNames) = (enabled, names);
+        SaveSettings();
+    }
+
+    public void SetTargetBuffVolume(int volume)
+    {
+        Settings.TargetBuffVolume = Math.Clamp(volume, 0, 100);
+        SaveSettings();
+    }
+
+    /// <summary>A sound was chosen for an alert (<paramref name="alert"/>: boss, target, debuff, targetDebuff, targetBuff): kept, and played once at its volume.</summary>
+    public void SetTone(string alert, int tone)
+    {
+        tone = Math.Clamp(tone, 0, AlertTone.ToneNames.Length - 1);
+        switch (alert)
+        {
+            case "boss": Settings.BossTone = tone; BossSound.PlayTone(tone, Settings.BossVolume); break;
+            case "target": Settings.TargetTone = tone; BossSound.PlayTone(tone, Settings.TargetVolume); break;
+            case "debuff": Settings.DebuffTone = tone; BossSound.PlayTone(tone, Settings.DebuffVolume); break;
+            case "targetDebuff": Settings.TargetDebuffTone = tone; BossSound.PlayTone(tone, Settings.TargetDebuffVolume); break;
+            case "targetBuff": Settings.TargetBuffTone = tone; BossSound.PlayTone(tone, Settings.TargetBuffVolume); break;
+            case "selfBuff": Settings.SelfBuffTone = tone; BossSound.PlayTone(tone, Settings.SelfBuffVolume); break;
+            default: return;
+        }
+        SaveSettings();
+    }
+
+    public void PlayTargetBuffPreview() => BossSound.PlayTone(Settings.TargetBuffTone, Settings.TargetBuffVolume);
 
     /// <summary>The debuffs (by name) that landed on me since the app started, for the list in the settings.</summary>
     public IEnumerable<string> DebuffsSeen => _debuffs.Seen.Keys;
@@ -1037,7 +1147,7 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
-    public void PlayDebuffPreview() => BossSound.PlayDebuff(Settings.DebuffVolume);
+    public void PlayDebuffPreview() => BossSound.PlayTone(Settings.DebuffTone, Settings.DebuffVolume);
 
     public void SetTargetDebuffAlert(bool enabled, string[] names)
     {
@@ -1051,7 +1161,7 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
-    public void PlayTargetDebuffPreview() => BossSound.PlayTargetDebuff(Settings.TargetDebuffVolume);
+    public void PlayTargetDebuffPreview() => BossSound.PlayTone(Settings.TargetDebuffTone, Settings.TargetDebuffVolume);
 
     public void SetTargetAlert(bool enabled, int[] classes)
     {
@@ -1066,14 +1176,14 @@ public sealed class Controller : IDisposable
     }
 
     /// <summary>The short tone at the volume now set (a test, and the slider lets go of the knob).</summary>
-    public void PlayTargetPreview() => BossSound.PlayTarget(Settings.TargetVolume);
+    public void PlayTargetPreview() => BossSound.PlayTone(Settings.TargetTone, Settings.TargetVolume);
 
     /// <summary>A test alert (settings): banner and sound as they would be.</summary>
     public void TestBossAlert()
     {
         var alert = new BossAlert("감시자 카이라 (시험)", DateTimeOffset.Now.AddMinutes(5), 5);
         _overlay.ShowBossBanner(alert.Text);
-        BossSound.Play(1, Settings.BossVolume);   // the test always rings, whatever the sound switch says
+        BossSound.PlayTone(Settings.BossTone, Settings.BossVolume);   // the test always rings, whatever the sound switch says
     }
     public void SetBossVolume(int volume)
     {
@@ -1082,7 +1192,7 @@ public sealed class Controller : IDisposable
     }
 
     /// <summary>The chime at the volume now set (the settings slider lets go of the knob).</summary>
-    public void PlayBossPreview() => BossSound.Play(1, Settings.BossVolume);
+    public void PlayBossPreview() => BossSound.PlayTone(Settings.BossTone, Settings.BossVolume);
 
 
     public void SetBossSettings(bool kaira, bool agro, bool nahma, bool artifact, bool sigong, bool rift, bool sound, int[] minutes)

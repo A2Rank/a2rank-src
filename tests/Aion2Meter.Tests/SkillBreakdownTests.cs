@@ -398,6 +398,46 @@ public class DebuffWatcherTests
     }
 
     [Fact]
+    public void Aiming_at_an_enemy_that_already_has_a_debuff_of_mine_tells_it_once_when_enough_is_left()
+    {
+        var w = new DebuffWatcher();
+        const uint Other = 7;
+        // my stun (3 s) lands on the enemy while I aim at nobody
+        Assert.Null(w.Observe(new EffectAppliedMessage(Enemy, Me, 100000311, 3000, 0x13), Me, T0, Hostile, null));
+        Assert.Null(w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(0.5), Hostile, Other));       // aimed at someone else
+        Assert.Equal("기절", w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(1.5), Hostile, Enemy));    // aimed at the enemy with 1.5 s left
+        Assert.False(w.LastOnMe);
+        Assert.Null(w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(1.6), Hostile, Other));
+        Assert.Null(w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(1.7), Hostile, Enemy));       // aimed again: told already
+    }
+
+    [Fact]
+    public void A_debuff_that_is_nearly_over_is_not_told_and_the_chosen_list_decides_which()
+    {
+        var w = new DebuffWatcher();
+        const uint Other = 7;
+        w.Observe(new EffectAppliedMessage(Enemy, Me, 100000311, 3000, 0x13), Me, T0, Hostile, null);                  // a stun
+        w.Observe(new EffectAppliedMessage(Enemy, Me, 100000041, 5000, 0x13), Me, T0.AddSeconds(0.2), Hostile, null);  // and a slow
+        // only the slow is chosen: the stun, which is nearer to its end and not chosen, does not take the one alert
+        Assert.Equal("둔화", w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(1.2), Hostile, Enemy, n => n == "둔화"));
+        var v = new DebuffWatcher();
+        v.Observe(new EffectAppliedMessage(Enemy, Me, 100000311, 3000, 0x13), Me, T0, Hostile, null);
+        Assert.Null(v.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(2.7), Hostile, Enemy));                    // 0.3 s left
+        Assert.Null(v.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(9), Hostile, Other));
+        Assert.Null(v.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(10), Hostile, Enemy));                      // over
+    }
+
+    [Fact]
+    public void A_debuff_that_landed_on_the_one_I_aim_at_is_not_told_again_when_I_aim_again()
+    {
+        var w = new DebuffWatcher();
+        Assert.Null(w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0, Hostile, Enemy));
+        Assert.Equal("기절", w.Observe(new EffectAppliedMessage(Enemy, Me, 100000311, 3000, 0x13), Me, T0.AddSeconds(0.1), Hostile, Enemy));
+        Assert.Null(w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(0.5), Hostile, 7));
+        Assert.Null(w.Observe(Hit(Enemy, Me, 0x6D41), Me, T0.AddSeconds(1), Hostile, Enemy));
+    }
+
+    [Fact]
     public void An_effect_with_no_name_takes_the_skill_of_the_hit_before_it_else_its_id()
     {
         var w = new DebuffWatcher();

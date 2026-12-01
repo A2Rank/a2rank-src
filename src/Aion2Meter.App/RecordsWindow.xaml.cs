@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Aion2Meter.Core;
 using Aion2Meter.Protocol;
 
@@ -22,7 +23,10 @@ public partial class RecordsWindow : Window
     private readonly Action _openSettings;
     private readonly Func<string, int, CancellationToken, Task<(string? Body, string? Problem)>> _fetch;
     private readonly Func<string, long, long, IReadOnlyList<KillRecord>> _names;
-    private readonly Func<string, long, long, (long Abyss, long Sigong, long Unknown)> _abyss;
+    private readonly Func<string, long, long, AbyssPeriodStats> _abyss;
+    private readonly Func<string?> _live;      // the period that is running now (JSON of a window record), null when there is none
+    private string? _liveJson;
+    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly Func<bool> _consented;
     private readonly Func<string?> _current;
     private readonly Func<string, IReadOnlyList<(long At, int? All, int? Class)>> _ranks;
@@ -39,7 +43,6 @@ public partial class RecordsWindow : Window
     private int _picked = -1;            // index into _view
     private bool _daily;                 // one slot per day (the periods of a Korean-time day added up) instead of one per period
     private bool _byAbyss;               // the Abyss points gained instead of the rank points (only when the setting for them is on)
-    private readonly Dictionary<(string Id, long Start, long End), (long Abyss, long Sigong, long Unknown)> _abyssOf = [];
 
     private bool AbyssView => _byAbyss && WindowPrefs.AbyssInRecords;
 
@@ -52,7 +55,8 @@ public partial class RecordsWindow : Window
                (character, start, end) => controller.Store.KillsBetween(character, DateTimeOffset.FromUnixTimeSeconds(start), DateTimeOffset.FromUnixTimeSeconds(end)),
                () => controller.Settings.UploadWindows, () => controller.Session.Character?.Name,
                ranks: id => controller.Store.PeriodRanks(id),
-               abyss: (id, start, end) => controller.Store.AbyssGainSums(id, DateTimeOffset.FromUnixTimeSeconds(start), DateTimeOffset.FromUnixTimeSeconds(end)))
+               abyss: (id, start, end) => controller.Store.AbyssPeriod(id, DateTimeOffset.FromUnixTimeSeconds(start), DateTimeOffset.FromUnixTimeSeconds(end)),
+               live: () => controller.Session.CurrentWindow()?.ToJson())
     {
     }
 
@@ -66,9 +70,10 @@ public partial class RecordsWindow : Window
         Func<string, int, CancellationToken, Task<(string? Body, string? Problem)>> fetch,
         Func<string, long, long, IReadOnlyList<KillRecord>> names, Func<bool> consented, Func<string?>? current = null,
         Func<string, IReadOnlyList<(long At, int? All, int? Class)>>? ranks = null,
-        Func<string, long, long, (long Abyss, long Sigong, long Unknown)>? abyss = null)
+        Func<string, long, long, AbyssPeriodStats>? abyss = null, Func<string?>? live = null)
     {
-        _abyss = abyss ?? ((_, _, _) => (0, 0, 0));
+        _live = live ?? (() => null);
+        _abyss = abyss ?? ((_, _, _) => new AbyssPeriodStats(0, 0, 0, 0, []));
         (_characters, _local, _openSettings, _fetch, _names, _consented) = (characters, local, openSettings, fetch, names, consented);
         _ranks = ranks ?? (_ => []);
         _current = current ?? (() => null);
@@ -79,7 +84,9 @@ public partial class RecordsWindow : Window
         _bars.SlotClicked += Pick;
         _total.SlotClicked += Pick;
         _rank.SlotClicked += Pick;
-        Loaded += async (_, _) => await Reload();
+        Loaded += async (_, _) => { await Reload(); _liveTimer.Start(); };
+        _liveTimer.Tick += (_, _) => RefreshLive();
+        Closed += (_, _) => _liveTimer.Stop();
     }
 
     private void OnTitleDrag(object sender, MouseButtonEventArgs e)
@@ -119,6 +126,8 @@ public partial class RecordsWindow : Window
             foreach (var (p, id) in ParseLocal(_local()))
                 if (have.Add((p.Character, p.Start, p.End))) all.Add(p with { Id = id });
             _all = AttachRanks(all);
+            _liveJson = _live();
+            if (LivePeriod(_liveJson) is { } running) _all.Add(running);
             _named.Clear();
             StatusText.Text = asked > 0 && answered == 0
                 ? (problem ?? "서버에서 불러오지 못했습니다.") + $" 이 PC에 있는 기록 {_all.Count}개를 보여 드립니다."
@@ -149,6 +158,25 @@ public partial class RecordsWindow : Window
         {
             RefreshButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>The period that is running now as a period of the list (marked "진행 중", never "complete": its end is not known yet).</summary>
+    private static Period? LivePeriod(string? json) =>
+        json is not null && ParseLocal([json]).FirstOrDefault() is { P: { } p, Id: var id } ? p with { Id = id, Live = true, Complete = false } : null;
+
+    /// <summary>Every few seconds: the running period is read again; the list is redrawn only when it changed, and the picked period stays picked.</summary>
+    private void RefreshLive()
+    {
+        if (Dashboard.Visibility != Visibility.Visible) return;
+        var json = _live();
+        if (json == _liveJson) return;
+        _liveJson = json;
+        _all = [.. _all.Where(p => !p.Live)];
+        if (LivePeriod(json) is { } running) _all.Add(running);
+        _named.Clear();
+        var picked = _picked >= 0 && _picked < _view.Count ? _view[_picked] : null;
+        ApplyView();
+        if (picked is not null && _view.FindIndex(p => (p.Start, p.End, p.Id, p.IsDay) == (picked.Start, picked.End, picked.Id, picked.IsDay)) is var i and >= 0 && i != _picked) Pick(i);
     }
 
     private void ShowMessage(string text, bool openSettings)
@@ -252,34 +280,41 @@ public partial class RecordsWindow : Window
         else if (_baseStatus is not null) StatusText.Text = _baseStatus;
         BuildChips();
         BuildSummary();
+        if (AbyssView && _view.Count > 0) StatusText.Text += "\n어포 기준: 랭킹 포인트와 함께 오른 어비스 포인트만 센 값입니다 (이 PC에서 앱이 켜져 있던 동안).";
         _bars.Set(_view, _picked);
         _total.Set(_view, _picked);
         _rank.Set(_view, _picked);
         // (the total of rank points and the ranks say nothing of the Abyss points: only the bars stay)
-        bool anyRank = !AbyssView && _view.Any(p => p.AllRank is not null || p.ClassRank is not null);
+        bool anyRank = _view.Any(p => p.AllRank is not null || p.ClassRank is not null);
         RankCaption.Visibility = RankHost.Visibility = anyRank ? Visibility.Visible : Visibility.Collapsed;
-        TotalCaption.Visibility = TotalHost.Visibility = AbyssView ? Visibility.Collapsed : Visibility.Visible;
-        BarsCaption.Text = AbyssView ? "구간별 얻은 어비스 포인트   (막대를 누르면 그 구간이 선택됩니다)" : "구간별 획득 · 손실   (막대를 누르면 그 구간이 선택됩니다. 옅은 막대는 일부 집계)";
+        // (the total the Abyss points were at is known only of the gains saved since it was kept: older periods have none)
+        TotalCaption.Visibility = TotalHost.Visibility = !AbyssView || _view.Any(p => p.T1 > 0) ? Visibility.Visible : Visibility.Collapsed;
+        TotalCaption.Text = AbyssView ? "총 어비스 포인트 (가진 양)" : "총 랭킹 포인트";
         BuildList();
         BuildDetail();
     }
 
-    /// <summary>The periods as the Abyss points gained in them (the gain; no loss), those with none left out; what each zone gave is kept in <see cref="_abyssOf"/>.</summary>
+    /// <summary>The periods as the Abyss points gained in them (the gain; no loss), those with none left out.</summary>
     private List<Period> AbyssPeriods(List<Period> periods)
     {
         var result = new List<Period>();
         foreach (var p in periods)
         {
-            var sums = p.Id.Length > 0 ? _abyss(p.Id, p.Start, p.End) : (0L, 0L, 0L);
-            long total = sums.Item1 + sums.Item2 + sums.Item3;
-            if (total <= 0) continue;
-            _abyssOf[(p.Id, p.Start, p.End)] = sums;
-            result.Add(p with { Gain = total, Loss = 0, Events = 0 });
+            if (p.Id.Length == 0) continue;
+            var stats = _abyss(p.Id, p.Start, p.End);
+            if (stats.Gain <= 0) continue;
+            // the same period as with the rank points, its numbers are the Abyss points: nothing is lost, the total is what I held, the party sizes are those of the gains
+            result.Add(p with
+            {
+                Gain = stats.Gain, Loss = 0, Events = stats.Events, T0 = stats.StartHeld, T1 = stats.EndHeld, Unmatched = 0,
+                Parties = [.. stats.Parties.Select(x => (x.Size, x.Gain, 0L, x.Events))],
+            });
         }
         return result;
     }
 
-    private (long Abyss, long Sigong, long Unknown) ZonesOf(Period p) => _abyssOf.TryGetValue((p.Id, p.Start, p.End), out var z) ? z : (0, 0, 0);
+    /// <summary>The Abyss points that came with a kill (this PC keeps them with the kill; the server does not have them).</summary>
+    private long AbyssOfKill(PeriodKill k) => _localKills.TryGetValue((k.Time, k.Kind, k.Delta), out var local) ? local.Abyss : 0;
 
     /// <summary>One period per Korean-time day: gains, losses, events, parties and kills added up; the points go from the first start to the last end.</summary>
     private static List<Period> ToDays(List<Period> periods) => periods
@@ -374,19 +409,6 @@ public partial class RecordsWindow : Window
     private void BuildSummary()
     {
         Summary.Children.Clear();
-        if (AbyssView)
-        {
-            long a = 0, s = 0, u = 0;
-            foreach (var p in _view) { var z = ZonesOf(p); (a, s, u) = (a + z.Abyss, s + z.Sigong, u + z.Unknown); }
-            long all = a + s + u;
-            Summary.Children.Add(Tile(_daily ? "일" : "구간", _daily ? $"{_view.Count}일 ({_view.Sum(p => p.Count)}구간)" : $"{_view.Count}개", size: 15));
-            Summary.Children.Add(Tile("얻은 어비스 포인트", Fmt.Signed(all), Res("GainBrush")));
-            Summary.Children.Add(Tile("어비스", Fmt.Signed(a), Res("AccentBrush")));
-            Summary.Children.Add(Tile("시공", Fmt.Signed(s), Res("AccentBrush")));
-            Summary.Children.Add(Tile("구분 못 함", Fmt.Signed(u)));
-            Summary.Children.Add(Tile(_daily ? "하루 평균" : "구간당 평균", _view.Count == 0 ? "-" : Fmt.Signed(all / _view.Count), size: 15));
-            return;
-        }
         long gain = _view.Sum(p => p.Gain), loss = _view.Sum(p => p.Loss), net = gain - loss;
         // like the lists below: a duel won counts as a kill, a duel lost as a death
         int kills = _view.Sum(p => p.Kills.Count(k => k.Kind == 0 || k.Kind == 3 && k.Delta > 0));
@@ -412,15 +434,12 @@ public partial class RecordsWindow : Window
             var title = new TextBlock { Text = p.Label, FontSize = 12, FontWeight = picked ? FontWeights.SemiBold : FontWeights.Normal };
             var net = new TextBlock { Text = Fmt.Signed(p.Net), FontWeight = FontWeights.SemiBold, Foreground = Sign(p, Res("GainBrush"), Res("LossBrush")) };
             // every period says which kind it is (the time range alone cannot: a hour that was only measured from its middle looks whole)
-            var zones = AbyssView ? ZonesOf(p) : (0L, 0L, 0L);
-            var sub = Note(AbyssView
-                    ? $"어비스 {Fmt.Signed(zones.Item1)} · 시공 {Fmt.Signed(zones.Item2)}" + (zones.Item3 > 0 ? $" · 구분 못 함 {Fmt.Signed(zones.Item3)}" : "") + (p.IsDay ? $" · 구간 {p.Count}개" : "")
-                    : $"획득 {Fmt.Signed(p.Gain)} · 손실 {(p.Loss == 0 ? "0" : "-" + p.Loss.ToString("N0"))} · " + (p.IsDay ? $"구간 {p.Count}개" : p.Complete ? "완전한 구간" : "일부 집계"),
-                p.Complete && !p.IsDay && !AbyssView ? Res("AccentBrush") : null, top: 1);
+            var sub = Note($"획득 {Fmt.Signed(p.Gain)} · 손실 {(p.Loss == 0 ? "0" : "-" + p.Loss.ToString("N0"))} · " + (p.IsDay ? $"구간 {p.Count}개" : p.Live ? "진행 중" : p.Complete ? "완전한 구간" : "일부 집계"),
+                p.Complete && !p.IsDay ? Res("AccentBrush") : null, top: 1);
             DockPanel.SetDock(net, Dock.Right);
             var row = new DockPanel { Children = { net, title } };
             var cardBody = new StackPanel { Children = { row, sub } };
-            if (p.RankLine.Length > 0 && !AbyssView) cardBody.Children.Add(Note("순위 " + p.RankLine, Res("AccentBrush"), top: 1));
+            if (p.RankLine.Length > 0) cardBody.Children.Add(Note("순위 " + p.RankLine, Res("AccentBrush"), top: 1));
             var card = new Border
             {
                 Background = picked ? new SolidColorBrush(Color.FromArgb(0x33, 0x2D, 0xD4, 0xBF)) : Res("TileBrush"), CornerRadius = new CornerRadius(6),
@@ -444,25 +463,12 @@ public partial class RecordsWindow : Window
         var from = Kst.Of(DateTimeOffset.FromUnixTimeSeconds(p.First));
         var to = Kst.Of(DateTimeOffset.FromUnixTimeSeconds(p.Last));
         if (p.IsDay) head.Children.Add(Note($"{p.Character} · 이 날(한국 시간 0시~24시)의 구간 {p.Count}개를 합친 기록 (변화를 본 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss})"));
+        else if (p.Live) head.Children.Add(Note($"{p.Character} · 지금 진행 중인 구간입니다 (지금까지 변화를 본 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss}). 끝나면 서버에 올라갑니다.", Res("AccentBrush")));
         else head.Children.Add(Note(p.Complete
             ? $"{p.Character} · 한 시간을 처음부터 끝까지 측정한 완전한 구간 (변화가 있던 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss})"
             : $"{p.Character} · 일부 집계: 이 시간 전체를 처음부터 끝까지 측정하지 못한 구간입니다 (측정을 켜거나 끄거나 끊긴 시간이 있었습니다). 변화를 본 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss}"));
         if (p.Flags.Length > 0) head.Children.Add(Note("표시: " + string.Join(", ", p.Flags.Split(',').Select(Explain)), Res("WaitBrush")));
         Detail.Children.Add(head);
-        if (AbyssView)
-        {
-            var z = ZonesOf(p);
-            var abyssTiles = new UniformGrid { Columns = 4, Margin = new Thickness(-3, 0, -3, 6) };
-            abyssTiles.Children.Add(Tile("얻은 어비스 포인트", Fmt.Signed(p.Gain), Res("GainBrush")));
-            abyssTiles.Children.Add(Tile("어비스", Fmt.Signed(z.Abyss), Res("AccentBrush")));
-            abyssTiles.Children.Add(Tile("시공", Fmt.Signed(z.Sigong), Res("AccentBrush")));
-            abyssTiles.Children.Add(Tile("구분 못 함", Fmt.Signed(z.Unknown)));
-            Detail.Children.Add(abyssTiles);
-            Detail.Children.Add(AbyssCard(z.Abyss, z.Sigong, z.Unknown));
-            DetailScroll.ScrollToTop();
-            return;
-        }
-
         var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-3, 0, -3, 6) };
         tiles.Children.Add(Tile("순증", Fmt.Signed(p.Net), p.Net >= 0 ? Res("GainBrush") : Res("LossBrush")));
         tiles.Children.Add(Tile("획득", Fmt.Signed(p.Gain), Res("GainBrush")));
@@ -471,7 +477,7 @@ public partial class RecordsWindow : Window
         Detail.Children.Add(tiles);
 
         var totals = new UniformGrid { Columns = 2, Margin = new Thickness(-3, 0, -3, 6) };
-        totals.Children.Add(Tile("총 포인트 (시작 → 끝)", $"{p.T0:N0} → {p.T1:N0}", size: 13));
+        totals.Children.Add(Tile(AbyssView ? "총 어비스 포인트 (시작 → 끝)" : "총 포인트 (시작 → 끝)", AbyssView && p.T1 == 0 ? "-" : $"{p.T0:N0} → {p.T1:N0}", size: 13));
         int kills = p.Kills.Count(k => k.Kind == 0), deaths = p.Kills.Count(k => k.Kind == 1), duels = p.Kills.Count(k => k.Kind == 3), monsters = p.Kills.Count(k => k.Kind == 2);
         totals.Children.Add(Tile("처치 · 사망 · 결투", $"{kills} · {deaths} · {duels}" + (monsters > 0 ? $"   (몬스터 {monsters})" : ""), size: 13));
         Detail.Children.Add(totals);
@@ -511,10 +517,6 @@ public partial class RecordsWindow : Window
             Detail.Children.Add(Card(parties, new Thickness(0, 0, 0, 8)));
         }
 
-        // the Abyss points gained in this period (counted on this PC), by where they were earned
-        if (WindowPrefs.AbyssInRecords && p.Id.Length > 0 && _abyss(p.Id, p.Start, p.End) is var (abyssPoints, sigongPoints, unknownPoints) && abyssPoints + sigongPoints + unknownPoints > 0)
-            Detail.Children.Add(AbyssCard(abyssPoints, sigongPoints, unknownPoints));
-
         // kills on the left, deaths on the right, each in the order they happened. Like the kill list: a duel won is a kill, a duel lost a death.
         var wins = p.Kills.Where(k => k.Kind == 0 || k.Kind == 3 && k.Delta > 0).OrderBy(k => k.Time).ToList();
         var losses = p.Kills.Where(k => k.Kind == 1 || k.Kind == 3 && k.Delta <= 0).OrderBy(k => k.Time).ToList();
@@ -543,7 +545,7 @@ public partial class RecordsWindow : Window
     /// <summary>One of the two lists (kills or deaths): a heading with the count and the points, then a line for each.</summary>
     private StackPanel KillColumn(string title, Brush color, List<PeriodKill> items, string empty)
     {
-        long points = items.Where(k => k.Kind != 3).Sum(k => k.Delta);
+        long points = AbyssView ? items.Where(k => k.Kind == 0).Sum(AbyssOfKill) : items.Where(k => k.Kind != 3).Sum(k => k.Delta);
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
         {
@@ -574,43 +576,12 @@ public partial class RecordsWindow : Window
         return panel;
     }
 
-    /// <summary>The Abyss points gained in a period: the total and a bar for each place they were earned (the ones that could not be told apart last).</summary>
-    private Border AbyssCard(long abyssPoints, long sigongPoints, long unknownPoints)
-    {
-        var zones = new StackPanel();
-        zones.Children.Add(Note($"얻은 어비스 포인트 {Fmt.Signed(abyssPoints + sigongPoints + unknownPoints)}", top: 0));
-        long most = Math.Max(1, Math.Max(abyssPoints, Math.Max(sigongPoints, unknownPoints)));
-        void Zone(string name, long points)
-        {
-            if (points <= 0) return;
-            var bar = new Border { Height = 8, CornerRadius = new CornerRadius(4), Background = Res("AccentBrush"), HorizontalAlignment = HorizontalAlignment.Left };
-            var grid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-            grid.Children.Add(new TextBlock { Text = name, FontSize = 11.5 });
-            var track = new Grid { VerticalAlignment = VerticalAlignment.Center };
-            track.SizeChanged += (_, e) => bar.Width = Math.Max(2, e.NewSize.Width * points / most);
-            track.Children.Add(bar);
-            Grid.SetColumn(track, 1);
-            grid.Children.Add(track);
-            var value = new TextBlock { Text = Fmt.Signed(points), FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Right };
-            Grid.SetColumn(value, 2);
-            grid.Children.Add(value);
-            zones.Children.Add(grid);
-        }
-        Zone("어비스", abyssPoints);
-        Zone("시공", sigongPoints);
-        Zone("구분 못 함", unknownPoints);
-        if (unknownPoints > 0) zones.Children.Add(Note("구분 못 함: 비율로 가를 수 없는 것 (작은 포인트 등).", top: 6));
-        return Card(zones, new Thickness(0, 0, 0, 8));
-    }
-
     private FrameworkElement KillLine(PeriodKill k, Brush color)
     {
         // kinds: 0 kill, 1 death, 3 duel (points +1 / -1 = won / lost); the column says which side, so only a duel needs a word
         string duel = k.Kind == 3 ? (k.Delta > 0 ? "결투 승" : "결투 패") + "  " : "";
-        string points = k.Kind == 3 ? "" : Fmt.Signed(k.Delta) + "  ";
+        // (the Abyss view: the Abyss points that came with the kill; my deaths lose none)
+        string points = k.Kind == 3 ? "" : AbyssView ? (k.Kind == 1 ? "" : Fmt.Signed(AbyssOfKill(k)) + "  ") : Fmt.Signed(k.Delta) + "  ";
         string who = k.Name.Length == 0 ? "" : k.Name + (k.Server > 0 ? $" ({Servers.Label(k.Server)})" : "");
         var line = new TextBlock
         {

@@ -7,4 +7,8 @@
     <PublishRepositoryUrl>false</PublishRepositoryUrl>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <!-- A build for development (dotnet build -p:DevBuild=true) compiles the code between #if DEVBUILD; the release build (build\release.ps1) never sets it, so that code is not in what ships. -->
+  <PropertyGroup Condition="'$(DevBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);DEVBUILD</DefineConstants>
+  </PropertyGroup>
 </Project>

@@ -6,6 +6,9 @@ namespace Aion2Meter.Core;
 /// SQLite file with periods, kills and small state values. Records belong to a character
 /// (<see cref="CharacterKey.Id"/>, "" while unknown). Times are stored as Unix milliseconds.
 /// </summary>
+/// <summary>What <see cref="MeterStore.AbyssPeriod"/> tells of a period.</summary>
+public sealed record AbyssPeriodStats(long Gain, int Events, ulong StartHeld, ulong EndHeld, IReadOnlyList<(int Size, long Gain, int Events)> Parties);
+
 public sealed class MeterStore : IDisposable
 {
     private readonly SqliteConnection _db;
@@ -50,7 +53,8 @@ public sealed class MeterStore : IDisposable
             CREATE TABLE IF NOT EXISTS abyss_buckets (
                 id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
                 gain INTEGER NOT NULL, loss INTEGER NOT NULL, events INTEGER NOT NULL, partial INTEGER NOT NULL);
-            -- every gain of Abyss points with the zone it was earned in (AbyssZone), for "내 기록"
+            -- every gain of Abyss points that came with rank points (a hunt), with the rank points (rank_points) and the zone told from their share (AbyssZone):
+            -- the zone is not shown (too many things change the share), the two are kept to split the points by where they were earned later
             CREATE TABLE IF NOT EXISTS abyss_gains (
                 id INTEGER PRIMARY KEY, character TEXT NOT NULL DEFAULT '', time_ms INTEGER NOT NULL, amount INTEGER NOT NULL, zone INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS kills (
@@ -97,6 +101,13 @@ public sealed class MeterStore : IDisposable
                 Execute($"ALTER TABLE kills ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
         // ... and the class of the other player (PlayerClass code, 0 = not known).
         if (!killColumns.Contains("class")) Execute("ALTER TABLE kills ADD COLUMN class INTEGER NOT NULL DEFAULT 0");
+        // Gains saved before the rank points of a gain were kept.
+        if (!Query("SELECT name FROM pragma_table_info('abyss_gains')", [], r => r.GetString(0)).Contains("rank_points"))
+            Execute("ALTER TABLE abyss_gains ADD COLUMN rank_points INTEGER NOT NULL DEFAULT 0");
+        // ... and how many Abyss points I held after a gain and how many people my party had (the "어포 기준" view of the records).
+        foreach (var column in new[] { "held", "party" })
+            if (!Query("SELECT name FROM pragma_table_info('abyss_gains')", [], r => r.GetString(0)).Contains(column))
+                Execute($"ALTER TABLE abyss_gains ADD COLUMN {column} INTEGER NOT NULL DEFAULT {(column == "party" ? 1 : 0)}");
         // ... and the Abyss points that came with it and where they were earned (AbyssZone).
         foreach (var column in new[] { "abyss", "zone" })
             if (!killColumns.Contains(column))
@@ -131,7 +142,18 @@ public sealed class MeterStore : IDisposable
     }
 
     public void AddAbyssGain(string character, AbyssGain g) =>
-        Execute("INSERT INTO abyss_gains (character, time_ms, amount, zone) VALUES ($0, $1, $2, $3)", [character, Ms(g.Time), g.Amount, (int)g.Zone]);
+        Execute("INSERT INTO abyss_gains (character, time_ms, amount, zone, rank_points, held, party) VALUES ($0, $1, $2, $3, $4, $5, $6)", [character, Ms(g.Time), g.Amount, (int)g.Zone, g.RankAmount, (long)g.Held, g.Party]);
+
+    /// <summary>The Abyss points a character gained in a period: the sum, how many times, how many it held before the first and after the last (0: not known), and the sum per party size.</summary>
+    public AbyssPeriodStats AbyssPeriod(string character, DateTimeOffset from, DateTimeOffset to)
+    {
+        var rows = Query("SELECT amount, held, party FROM abyss_gains WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 ORDER BY time_ms, id",
+            [character, Ms(from), Ms(to)], r => (Amount: r.GetInt64(0), Held: (ulong)r.GetInt64(1), Party: r.GetInt32(2)));
+        if (rows.Count == 0) return new AbyssPeriodStats(0, 0, 0, 0, []);
+        ulong start = rows[0].Held >= (ulong)rows[0].Amount && rows[0].Held > 0 ? rows[0].Held - (ulong)rows[0].Amount : 0;
+        var parties = rows.GroupBy(x => x.Party).OrderBy(g => g.Key).Select(g => (g.Key, g.Sum(x => x.Amount), g.Count())).ToList();
+        return new AbyssPeriodStats(rows.Sum(x => x.Amount), rows.Count, start, rows[^1].Held, parties);
+    }
 
     /// <summary>The Abyss points a character gained in [<paramref name="from"/>, <paramref name="to"/>), by where they were earned.</summary>
     public (long Abyss, long Sigong, long Unknown) AbyssGainSums(string character, DateTimeOffset from, DateTimeOffset to)

@@ -47,6 +47,11 @@ public static class RecordingFolder
     /// <summary>The recordings of a folder are kept up to this much; past it the oldest are deleted (<see cref="Trim"/>).</summary>
     public const long LimitBytes = 300L * 1024 * 1024;
 
+#if DEVBUILD
+    /// <summary>The folder limit while every packet is recorded (a development build): about an hour of play is some hundreds of MB.</summary>
+    public const long DevLimitBytes = 4L * 1024 * 1024 * 1024;
+#endif
+
     /// <summary>A recording that has grown this big is ended and a new file started, so that old ones can be deleted in pieces of a sensible size.</summary>
     public const long MaxFileBytes = 100L * 1024 * 1024;
 

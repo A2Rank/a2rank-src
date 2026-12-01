@@ -34,7 +34,7 @@ public class AbyssTests
         s.Handle(new MessageEvent(Token, T0.AddSeconds(0.5), new PointMessage(rank)));
         void Total(uint v, int sec, bool hunt = true)
         {
-            if (hunt) s.Handle(new MessageEvent(Token, T0.AddSeconds(sec - 0.05), new PointMessage(rank += 10)));   // (the rank points of a hunt)
+            if (hunt) s.Handle(new MessageEvent(Token, T0.AddSeconds(sec - 0.05), new PointMessage(rank += 50)));   // (the rank points of a hunt)
             s.Handle(new MessageEvent(Token, T0.AddSeconds(sec), new ItemCountMessage(ItemCountMessage.AbyssPoints, v)));
         }
         Total(1_000_000, 1, hunt: false);   // the baseline
@@ -199,12 +199,59 @@ public class AbyssTests
         Assert.Equal(28, s.Kills.Sorted().SelectMany(t => t.Entries!).Single(e => e.Name == "서연").Abyss);
     }
 
+    [Fact]
+    public void A_whole_list_of_items_in_a_1B56_is_only_a_baseline()
+    {
+        // 2026-12-01 23:39:25: a box was opened and the game sent every item again (131 items); the Abyss points in it: 5,904,215
+        var list = Convert.FromHexString("1b568301" + "0100" + "795b1000" + "00" + "9500" + "00" + "23337037" + "57175a00" + "0000000000010100" + new string('0', 600));
+        var m = Assert.IsType<ItemCountMessage>(MessageParser.Parse(list));
+        Assert.Equal(new ItemCountMessage(ItemCountMessage.AbyssPoints, 5_904_215, Listed: true), m);
+        Assert.Null(MessageParser.Parse(Convert.FromHexString("1b560302" + "0064151300009500006" + "49fcf1f" + new string('0', 100))));   // another kind of item message: not read
+    }
+
+    [Fact]
+    public void Abyss_points_of_a_box_that_came_with_a_kill_are_not_a_hunt()
+    {
+        var p = new AbyssPairer();
+        p.AddRank(2250, T0);
+        Assert.Empty(p.AddAbyss(42_479, T0.AddSeconds(0.05)));                                 // 19 per rank point: not paired
+        Assert.Empty(p.AddAbyss(7_000, T0.AddSeconds(0.06)));                                  // more than three times the rank points: not paired either
+        Assert.Single(p.AddAbyss(675, T0.AddSeconds(0.1)));                                    // the kill's own points still pair
+        var q = new AbyssPairer();
+        q.AddRank(2250, T0);
+        Assert.Single(q.AddAbyss(5_175, T0.AddSeconds(0.05)));                                 // 2.3 times: a hunt
+        Assert.Empty(p.Expire(T0.AddSeconds(5)).Where(g => g.RankTime is not null));
+    }
+
+    [Fact]
+    public void A_period_knows_what_I_held_and_the_party_of_each_gain()
+    {
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        void Feed(GameMessage m, double sec) => s.Handle(new MessageEvent(Token, T0.AddSeconds(sec), m));
+        Feed(new EnterWorldMessage(13313, "아라", 1019), 1);
+        Feed(new PointMessage(41_000_000), 1.5);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_000, Listed: true), 2);
+        Feed(new PointMessage(41_000_019), 9.95);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_028), 10);
+        Feed(new PointMessage(41_000_100), 19.95);
+        Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 100_145), 20);
+        Feed(new PointMessage(41_000_100), 30);                                              // (any later message)
+        var stats = store.AbyssPeriod("1019:아라", T0, T0.AddHours(1));
+        Assert.Equal((145L, 2, 100_000UL, 100_145UL), (stats.Gain, stats.Events, stats.StartHeld, stats.EndHeld));
+        Assert.Equal([(1, 145L, 2)], stats.Parties);
+        Assert.Equal(0, store.AbyssPeriod("1019:아라", T0.AddHours(1), T0.AddHours(2)).Events);
+    }
+
     [Theory]
     [InlineData(19, 28, AbyssZone.Abyss)]        // 1.45
     [InlineData(55, 79, AbyssZone.Abyss)]
     [InlineData(2490, 355, AbyssZone.Abyss)]     // 0.145: the limit is full
     [InlineData(105, 242, AbyssZone.Sigong)]     // 2.30
     [InlineData(1021, 2349, AbyssZone.Sigong)]
+    [InlineData(2182, 655, AbyssZone.Sigong)]    // 0.30
+    [InlineData(231, 70, AbyssZone.Sigong)]
     [InlineData(2905, 618, AbyssZone.Sigong)]    // 0.21
     [InlineData(4572, 972, AbyssZone.Sigong)]
     [InlineData(46, 98, AbyssZone.Unknown)]      // 2.14: the share of monsters in the Abyss, which no player kill has

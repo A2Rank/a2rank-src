@@ -23,6 +23,13 @@ public sealed class AppSettings
     public bool TargetAlert { get; set; }
     public int[] TargetClasses { get; set; } = [];
     public int TargetVolume { get; set; } = 60;
+    /// <summary>The sound of each alert (an index of <see cref="AlertTone.ToneNames"/>; the defaults are the sounds the alerts had before the choice).</summary>
+    public int BossTone { get; set; } = 0;
+    public int TargetTone { get; set; } = 1;
+    public int DebuffTone { get; set; } = 2;
+    public int TargetDebuffTone { get; set; } = 3;
+    public int TargetBuffTone { get; set; } = 4;
+    public int SelfBuffTone { get; set; } = 8;
     /// <summary>Debuff alert: a short tone when a debuff of one of the chosen names (skill names) lands on me.</summary>
     public bool DebuffAlert { get; set; }
     public string[] DebuffNames { get; set; } = [];
@@ -31,6 +38,16 @@ public sealed class AppSettings
     public bool TargetDebuffAlert { get; set; }
     public string[] TargetDebuffNames { get; set; } = [];
     public int TargetDebuffVolume { get; set; } = 60;
+    /// <summary>Buff alert: a short tone when one of the chosen buffs (<see cref="BuffWatcher.Names"/>) lands on the enemy I aim at.</summary>
+    public bool TargetBuffAlert { get; set; }
+    public string[] TargetBuffNames { get; set; } = ["구원", "근성", "결계의 주문"];
+    public int TargetBuffVolume { get; set; } = 60;
+    /// <summary>Buff alert on me: a tone when one of the chosen buffs (구원, 결계의 주문) of another player lands on me.</summary>
+    public bool SelfBuffAlert { get; set; }
+    public string[] SelfBuffNames { get; set; } = ["구원", "결계의 주문"];
+    public int SelfBuffVolume { get; set; } = 60;
+    /// <summary>The blocks of the "부가기능" tab that are open (by their titles); the others are folded.</summary>
+    public string[] OpenCards { get; set; } = [];
     /// <summary>Volume of the alert sound, 0..100 (the app's own, not the system's).</summary>
     public int BossVolume { get; set; } = 70;
     /// <summary>Minutes before a spawn to alert at (any of 10, 5, 1).</summary>
@@ -41,7 +58,7 @@ public sealed class AppSettings
     public bool ShowNextEvent { get; set; }
     /// <summary>The Abyss points gained (this period, the one before, today) in the main window (off by default).</summary>
     public bool ShowAbyss { get; set; }
-    /// <summary>"내 기록": the Abyss points gained in a period, split by where they were earned (어비스 or 시공); off by default.</summary>
+    /// <summary>"내 기록": the Abyss points gained in a period (a "랭포 기준 / 어포 기준" button); off by default.</summary>
     public bool AbyssInRecords { get; set; }
     /// <summary>The kill list and its detail window show the Abyss points of every kill instead of the rank points (my own deaths keep theirs).</summary>
     public bool KillListByAbyss { get; set; }
@@ -74,6 +91,11 @@ public sealed class AppSettings
     public double? CharInfoTop { get; set; }
     public double? CharInfoWidth { get; set; }
     public double? CharInfoHeight { get; set; }
+    /// <summary>Where "내 기록" was left (null = centred, default size).</summary>
+    public double? RecordsLeft { get; set; }
+    public double? RecordsTop { get; set; }
+    public double? RecordsWidth { get; set; }
+    public double? RecordsHeight { get; set; }
     /// <summary>The click-through mode of the windows (마우스 통과) stays as it was when the app is started again.</summary>
     public bool Passthrough { get; set; }
     /// <summary>The click-through mode applies to the main window only: the kill list and the live fight window stay clickable (and scrollable).</summary>
@@ -95,6 +117,10 @@ public sealed class AppSettings
     public string? InstallId { get; set; }
     /// <summary>Folder for the raw packet recordings (.pcap); null = the default inside the app data folder.</summary>
     public string? RecordingFolder { get; set; }
+#if DEVBUILD
+    /// <summary>Development builds only (compiled in with DEVBUILD): record every packet, not only the fights.</summary>
+    public bool RecordAll { get; set; }
+#endif
     /// <summary>Folder for per-period record files; null = records are not written (default).</summary>
     public string? RecordFolder { get; set; }
     public double? OverlayLeft { get; set; }
@@ -109,6 +135,9 @@ public sealed class AppSettings
     /// <summary>The kill list's own background opacity (normally / while clicks pass through); null = same as the overlay's.</summary>
     public double? KillListOpacity { get; set; }
     public double? KillListPassthroughOpacity { get; set; }
+    /// <summary>The live fight window's own background opacity (normally / while clicks pass through); null = the kill list's (it used the same one before).</summary>
+    public double? LiveOpacity { get; set; }
+    public double? LivePassthroughOpacity { get; set; }
     public bool KillListDocked { get; set; } = true;
     public double? KillListLeft { get; set; }
     public double? KillListTop { get; set; }
@@ -137,7 +166,6 @@ public sealed class AppSettings
     public bool LivePerfectBlock { get; set; }
     public bool LiveImmune { get; set; }
     public bool LiveRegen { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore]
     /// <summary>The Live* rates above are the ones of the line of what I did; the line of what I took has its own (<see cref="LiveReceivedRates"/>) unless <see cref="LiveRatesSame"/>.</summary>
     public bool LiveRatesSame { get; set; } = true;
     public List<string> LiveReceivedRates { get; set; } = ["Crit", "Back", "Smash", "Block", "Dodge"];

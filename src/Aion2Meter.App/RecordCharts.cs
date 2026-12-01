@@ -9,10 +9,10 @@ namespace Aion2Meter.App;
 /// <summary>One counted period of "내 기록" as the window and its charts use it.</summary>
 internal sealed record Period(string Character, long Start, long End, ulong T0, ulong T1, long Gain, long Loss, int Events, long Unmatched,
     string Flags, List<(int Size, long Gain, long Loss, int Events)> Parties, List<PeriodKill> Kills, bool Complete, long First, long Last,
-    bool IsDay = false, int Count = 1, string Id = "", int? AllRank = null, int? ClassRank = null, int? StartAll = null, int? StartClass = null)
+    bool IsDay = false, int Count = 1, string Id = "", int? AllRank = null, int? ClassRank = null, int? StartAll = null, int? StartClass = null, bool Live = false)
 {
     /// <summary>"10-14 12:18 ~ 13:10" for a period, "10-14 (수)" for a day (the periods of one Korean-time day added up).</summary>
-    public string Label => IsDay ? $"{StartTime:MM-dd} ({StartTime:ddd})" : $"{StartTime:MM-dd HH:mm} ~ {EndTime:HH:mm}";
+    public string Label => IsDay ? $"{StartTime:MM-dd} ({StartTime:ddd})" : $"{StartTime:MM-dd HH:mm} ~ {EndTime:HH:mm}" + (Live ? " · 진행 중" : "");
 
     public long Net => Gain - Loss;
 
