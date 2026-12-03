@@ -13,12 +13,17 @@ namespace Aion2Meter.Core;
 public sealed class BuffWatcher
 {
     /// <summary>The buffs that can be chosen.</summary>
-    public static readonly string[] Names = ["구원", "근성", "결계의 주문"];
+    public static readonly string[] Names = ["구원", "근성", "결계의 주문", "동면", "빙설의 갑주", "명령: 대역", "강철 보호막", "대자연의 숨결"];
 
     private static readonly Dictionary<uint, string> Effects = new()
     {
         [172700001] = "구원", [172700101] = "구원", [172700201] = "구원",
         [113800401] = "근성", [113800501] = "근성",
+        [154100401] = "동면", [154100501] = "동면",   // 마도성, 7 s, on himself only (kind 13); no 100300001 with it; the damage on him stops for it, but he can end it himself earlier (no message for that)
+        [152300401] = "빙설의 갑주", [152300501] = "빙설의 갑주",   // 마도성, 6 s, on himself (the damage on him fell by about 63 % in the recordings)
+        [161700005] = "명령: 대역", [161700015] = "명령: 대역",   // 정령성, 6 s: the damage he takes is shared with his spirit (a hit about 58 % smaller, twice as many hits); lands on the spirit and on the player
+        [151600401] = "강철 보호막",                                // 60 s, on himself: a shield (no change in the number of hits)
+        [143500401] = "대자연의 숨결", [143500501] = "대자연의 숨결",   // 6 s / 10 s, on himself: no drop in the damage (a heal over time?), told as a defensive buff all the same
         [184400401] = "결계의 주문", [184400501] = "결계의 주문",   // 호법성, 4 s (3 s + 1 s of the talent): the life does not go under 10 % (the hits go on, no drop in them)
     };
 

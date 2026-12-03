@@ -374,7 +374,7 @@ public partial class SettingsWindow : Window
     {
         if (_loading) return;
         if (sender is CheckBox { IsChecked: true } && sender != TargetBuffAlert) TargetBuffAlert.IsChecked = true;   // a buff was ticked: the alert is switched on with it
-        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
+        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문"), (TargetBuffDongmyeon, "동면"), (TargetBuffBinggap, "빙설의 갑주"), (TargetBuffDaeyeok, "명령: 대역"), (TargetBuffGangbo, "강철 보호막"), (TargetBuffDaejayeon, "대자연의 숨결") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
         _controller.SetTargetBuffAlert(TargetBuffAlert.IsChecked == true, names);
         RefreshTargetBuff();
     }
@@ -398,6 +398,11 @@ public partial class SettingsWindow : Window
         TargetBuffGuwon.IsChecked = s.TargetBuffNames.Contains("구원");
         TargetBuffGeunseong.IsChecked = s.TargetBuffNames.Contains("근성");
         TargetBuffGyegye.IsChecked = s.TargetBuffNames.Contains("결계의 주문");
+        TargetBuffDongmyeon.IsChecked = s.TargetBuffNames.Contains("동면");
+        TargetBuffBinggap.IsChecked = s.TargetBuffNames.Contains("빙설의 갑주");
+        TargetBuffDaeyeok.IsChecked = s.TargetBuffNames.Contains("명령: 대역");
+        TargetBuffGangbo.IsChecked = s.TargetBuffNames.Contains("강철 보호막");
+        TargetBuffDaejayeon.IsChecked = s.TargetBuffNames.Contains("대자연의 숨결");
         TargetBuffVolumeSlider.IsEnabled = s.TargetBuffAlert;
         if (TargetBuffVolumeSlider.Value != s.TargetBuffVolume) TargetBuffVolumeSlider.Value = s.TargetBuffVolume;
         TargetBuffVolumeText.Text = $"{s.TargetBuffVolume}%";

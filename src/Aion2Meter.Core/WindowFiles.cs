@@ -50,7 +50,7 @@ public static class WindowFiles
     {
         var start = Kst.Of(r.Start);
         var end = Kst.Of(r.End);
-        string endText = Kst.Day(end) == Kst.Day(start) ? end.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : end.ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        string endText = end.Date == start.Date ? end.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : end.ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         int kills = r.Kills.Count(IsKill), deaths = r.Kills.Count(IsDeath);
         int duelWins = r.Kills.Count(k => k is { Kind: KillKind.Duel, Delta: > 0 }), duelLosses = r.Kills.Count(k => k is { Kind: KillKind.Duel, Delta: <= 0 });
         return string.Join(',', [start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), start.ToString("HH:mm:ss", CultureInfo.InvariantCulture), endText,

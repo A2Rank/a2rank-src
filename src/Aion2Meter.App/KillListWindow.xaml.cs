@@ -39,8 +39,24 @@ public partial class KillListWindow : Window
     /// <summary>The user dragged the window to a place of its own.</summary>
     public event Action? Dragged;
 
+    /// <summary>The close button of the window was pressed (it is hidden, like the button of the main window does).</summary>
+    public event Action? CloseRequested;
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+
+    private static bool InButton(DependencyObject? element)
+    {
+        while (element is not null)
+        {
+            if (element is System.Windows.Controls.Primitives.ButtonBase) return true;
+            element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+        }
+        return false;
+    }
+
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
+        if (InButton(e.OriginalSource as DependencyObject)) return;
         _pressing = true;
         _dragging = false;
         _pressAt = e.GetPosition(this);

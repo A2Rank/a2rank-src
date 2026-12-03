@@ -7,9 +7,12 @@ public static class Kst
 
     public static DateTimeOffset Of(DateTimeOffset t) => t.ToOffset(Offset);
 
-    public static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime(Of(t).DateTime);
+    /// <summary>The game's day turns over at 05:00 (as its daily resets do), not at midnight: before 05:00 it is still the day before.</summary>
+    public static readonly TimeSpan DayTurn = TimeSpan.FromHours(5);
 
-    public static DateTimeOffset DayStart(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), Offset);
+    public static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime((Of(t) - DayTurn).DateTime);
+
+    public static DateTimeOffset DayStart(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue) + DayTurn, Offset);
 
     public static DateTimeOffset HourStart(DateTimeOffset t)
     {

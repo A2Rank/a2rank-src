@@ -17,6 +17,12 @@ public class BuffWatcherTests
     [InlineData(113800401u, "근성")]    // 3 s
     [InlineData(113800501u, "근성")]    // 4 s (with the talent)
     [InlineData(184400401u, "결계의 주문")]    // 호법성
+    [InlineData(154100401u, "동면")]           // 마도성
+    [InlineData(154100501u, "동면")]
+    [InlineData(152300501u, "빙설의 갑주")]
+    [InlineData(161700005u, "명령: 대역")]
+    [InlineData(151600401u, "강철 보호막")]
+    [InlineData(143500501u, "대자연의 숨결")]
     [InlineData(184400501u, "결계의 주문")]
     public void A_chosen_buff_on_the_enemy_I_aim_at_is_told(uint effect, string name) =>
         Assert.Equal(name, new BuffWatcher().Observe(Effect(Enemy, effect), Enemy, T0, IsEnemy));

@@ -75,6 +75,11 @@ public sealed class Controller : IDisposable
             Perf.Note("capture callback", began, 20, events.Count);
         };
         _overlay = new OverlayWindow(this);
+        // (a size as big as the screen is what a snap to full screen left in the settings of earlier versions: not used)
+        var screen = SystemParameters.WorkArea;
+        bool Whole(double w, double h) => w >= screen.Width - 60 || h >= screen.Height - 60;
+        if (Whole(Settings.KillListWidth, Settings.KillListHeight)) (Settings.KillListWidth, Settings.KillListHeight) = (440, 260);
+        if (Whole(Settings.LiveWidth, Settings.LiveHeight)) (Settings.LiveWidth, Settings.LiveHeight) = (330, 380);
         _killList = new KillListWindow { Width = Settings.KillListWidth, Height = Settings.KillListHeight };
         _live = new LiveCombatWindow { Width = Settings.LiveWidth, Height = Settings.LiveHeight };
         _release = new ReleaseWindow(() => SetPassthrough(false));
@@ -111,6 +116,21 @@ public sealed class Controller : IDisposable
         _overlay.Top = Settings.OverlayTop ?? area.Top + 80;
         _overlay.LocationChanged += (_, _) => PlaceKillList();
         _overlay.SizeChanged += (_, _) => PlaceKillList();
+        // closed with its X: the place and the size it had are forgotten, it opens next to the main window again with the normal size
+        _killList.CloseRequested += () =>
+        {
+            (Settings.KillListLeft, Settings.KillListTop, Settings.KillListDocked) = (null, null, true);
+            (Settings.KillListWidth, Settings.KillListHeight) = (440, 260);
+            (_killList.Width, _killList.Height) = (440, 260);
+            if (Settings.ShowKillList) ToggleKillList(); else SaveSettings();
+        };
+        _live.CloseRequested += () =>
+        {
+            (Settings.LiveLeft, Settings.LiveTop) = (null, null);
+            (Settings.LiveWidth, Settings.LiveHeight) = (330, 380);
+            (_live.Width, _live.Height) = (330, 380);
+            if (Settings.ShowLive) ToggleLive(); else SaveSettings();
+        };
         _killList.Dragged += () =>
         {
             Settings.KillListDocked = false;
@@ -118,13 +138,13 @@ public sealed class Controller : IDisposable
             SaveSettings();
             if (_settingsWindow?.IsVisible == true) _settingsWindow.Refresh(DateTimeOffset.Now);
         };
-        _killList.SizeChanged += (_, _) => (Settings.KillListWidth, Settings.KillListHeight) = (_killList.Width, _killList.Height);
+        _killList.SizeChanged += (_, _) => { if (_killList.WindowState == WindowState.Normal) (Settings.KillListWidth, Settings.KillListHeight) = (_killList.Width, _killList.Height); };
         _live.Dragged += () =>
         {
             (Settings.LiveLeft, Settings.LiveTop) = (_live.Left, _live.Top);
             SaveSettings();
         };
-        _live.SizeChanged += (_, _) => (Settings.LiveWidth, Settings.LiveHeight) = (_live.Width, _live.Height);
+        _live.SizeChanged += (_, _) => { if (_live.WindowState == WindowState.Normal) (Settings.LiveWidth, Settings.LiveHeight) = (_live.Width, _live.Height); };
         _live.SortChanged += sort =>
         {
             Settings.LiveSort = (int)sort;
@@ -915,8 +935,8 @@ public sealed class Controller : IDisposable
             if (!_live.IsVisible)
             {
                 var area = SystemParameters.WorkArea;
-                _live.Left = Settings.LiveLeft ?? Math.Max(area.Left, _killList.Left - _live.Width - 6);   // by default next to the kill list, on its left
-                _live.Top = Settings.LiveTop ?? _killList.Top;
+                _live.Left = Settings.LiveLeft ?? Math.Max(area.Left, _overlay.Left - _live.Width - 6);   // by default next to the main window, on its left
+                _live.Top = Settings.LiveTop ?? Math.Max(area.Top, _overlay.Top);
                 _live.Show();
             }
             Native.SetClickThrough(_live, ThroughOthers);

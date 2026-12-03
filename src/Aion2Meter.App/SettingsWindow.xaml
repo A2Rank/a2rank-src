@@ -625,11 +625,16 @@
                         <StackPanel>
                             <TextBlock Text="조준한 상대의 버프 알림" Style="{StaticResource Section}" />
                             <CheckBox x:Name="TargetBuffAlert" Content="내가 조준한 적에게 선택한 버프가 걸리면 짧은 알림음" Click="OnTargetBuffChanged" />
-                            <StackPanel Orientation="Horizontal" Margin="24,6,0,0">
+                            <WrapPanel Margin="24,6,0,0">
                                 <CheckBox x:Name="TargetBuffGuwon" Content="구원" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
                                 <CheckBox x:Name="TargetBuffGeunseong" Content="근성" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
-                                <CheckBox x:Name="TargetBuffGyegye" Content="결계의 주문" Click="OnTargetBuffChanged" />
-                            </StackPanel>
+                                <CheckBox x:Name="TargetBuffGyegye" Content="결계의 주문" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffDongmyeon" Content="동면" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffBinggap" Content="빙설의 갑주" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffDaeyeok" Content="명령: 대역" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffGangbo" Content="강철 보호막" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffDaejayeon" Content="대자연의 숨결" Click="OnTargetBuffChanged" />
+                            </WrapPanel>
                             <DockPanel Margin="24,6,0,0">
                                 <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
                                 <TextBlock x:Name="TargetBuffVolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
@@ -640,7 +645,7 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="TargetBuffTone" Tag="targetBuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 적(다른 종족 플레이어)이 구원(치유성), 근성(검성), 결계의 주문(호법성)을 받으면 알립니다. 이미 걸려 있는 적을 조준해도 남은 시간이 0.5초 이상이면 울립니다. 같은 구원은 한 번만 울립니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 적(다른 종족 플레이어)이 구원(치유성), 근성(검성), 결계의 주문(호법성), 동면·빙설의 갑주·강철 보호막(마도성), 명령: 대역(정령성), 대자연의 숨결(정령성)을 받으면 알립니다. 방어 버프를 켰다는 것을 알리는 것이고, 동면처럼 본인이 중간에 풀 수 있으며 강철 보호막은 60초 동안 걸려 있습니다. 이미 걸려 있는 적을 조준해도 남은 시간이 0.5초 이상이면 울립니다. 같은 구원은 한 번만 울립니다." />
                             <Button Content="알림음 듣기" Click="OnTargetBuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>

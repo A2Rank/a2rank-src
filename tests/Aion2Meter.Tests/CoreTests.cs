@@ -120,8 +120,8 @@ public class CoreTests
     public void Day_total_counts_periods_started_that_day()
     {
         var day = Kst.Day(H21);
-        var late = new Bucket { Start = new DateTimeOffset(2026, 10, 10, 23, 28, 20, Kst.Offset), End = new DateTimeOffset(2026, 10, 11, 0, 28, 20, Kst.Offset), Gain = 300, Events = 1 };
-        var next = new Bucket { Start = new DateTimeOffset(2026, 10, 11, 0, 28, 20, Kst.Offset), End = new DateTimeOffset(2026, 10, 11, 1, 28, 20, Kst.Offset), Gain = 7, Events = 1 };
+        var late = new Bucket { Start = new DateTimeOffset(2026, 10, 11, 4, 28, 20, Kst.Offset), End = new DateTimeOffset(2026, 10, 11, 5, 28, 20, Kst.Offset), Gain = 300, Events = 1 };   // (the game day turns over at 05:00)
+        var next = new Bucket { Start = new DateTimeOffset(2026, 10, 11, 5, 28, 20, Kst.Offset), End = new DateTimeOffset(2026, 10, 11, 6, 28, 20, Kst.Offset), Gain = 7, Events = 1 };
         var book = new BucketBook(1700, [new Bucket { Start = H21, End = H21.AddHours(1), Gain = 1000, Loss = 200, Events = 3 }, late, next],
             next.Start.AddMinutes(1));
         Assert.Same(next, book.Current);

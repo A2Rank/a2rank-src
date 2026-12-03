@@ -77,6 +77,7 @@ public partial class RecordsWindow : Window
         (_characters, _local, _openSettings, _fetch, _names, _consented) = (characters, local, openSettings, fetch, names, consented);
         _ranks = ranks ?? (_ => []);
         _current = current ?? (() => null);
+        SourceInitialized += (_, _) => Native.NoMaximize(this);
         InitializeComponent();
         BarsHost.Children.Add(_bars);
         TotalHost.Children.Add(_total);
@@ -318,12 +319,12 @@ public partial class RecordsWindow : Window
 
     /// <summary>One period per Korean-time day: gains, losses, events, parties and kills added up; the points go from the first start to the last end.</summary>
     private static List<Period> ToDays(List<Period> periods) => periods
-        .GroupBy(p => Kst.Of(DateTimeOffset.FromUnixTimeSeconds(p.Start)).Date)
+        .GroupBy(p => Kst.Day(DateTimeOffset.FromUnixTimeSeconds(p.Start)))
         .OrderBy(g => g.Key)
         .Select(g =>
         {
             var list = g.OrderBy(p => p.Start).ThenBy(p => p.End).ToList();
-            long start = new DateTimeOffset(g.Key, Kst.Offset).ToUnixTimeSeconds();
+            long start = Kst.DayStart(g.Key).ToUnixTimeSeconds();
             var parties = list.SelectMany(p => p.Parties).GroupBy(x => x.Size)
                 .Select(x => (x.Key, x.Sum(y => y.Gain), x.Sum(y => y.Loss), x.Sum(y => y.Events))).OrderBy(x => x.Key).ToList();
             return new Period(list[0].Character, start, start + 86400, list[0].T0, list[^1].T1, list.Sum(p => p.Gain), list.Sum(p => p.Loss),
@@ -462,7 +463,7 @@ public partial class RecordsWindow : Window
         head.Children.Add(new TextBlock { Text = p.Label, FontSize = 15, FontWeight = FontWeights.SemiBold });
         var from = Kst.Of(DateTimeOffset.FromUnixTimeSeconds(p.First));
         var to = Kst.Of(DateTimeOffset.FromUnixTimeSeconds(p.Last));
-        if (p.IsDay) head.Children.Add(Note($"{p.Character} · 이 날(한국 시간 0시~24시)의 구간 {p.Count}개를 합친 기록 (변화를 본 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss})"));
+        if (p.IsDay) head.Children.Add(Note($"{p.Character} · 이 날(한국 시간 05시~다음 날 05시)의 구간 {p.Count}개를 합친 기록 (변화를 본 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss})"));
         else if (p.Live) head.Children.Add(Note($"{p.Character} · 지금 진행 중인 구간입니다 (지금까지 변화를 본 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss}). 끝나면 서버에 올라갑니다.", Res("AccentBrush")));
         else head.Children.Add(Note(p.Complete
             ? $"{p.Character} · 한 시간을 처음부터 끝까지 측정한 완전한 구간 (변화가 있던 시간 {from:HH:mm:ss} ~ {to:HH:mm:ss})"

@@ -68,6 +68,11 @@ public partial class LiveCombatWindow : Window
 
     /// <summary>The user dragged the window to a place of its own.</summary>
     public event Action? Dragged;
+
+    /// <summary>The close button of the window was pressed (it is hidden, like the button of the main window does).</summary>
+    public event Action? CloseRequested;
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
     /// <summary>The user picked another order.</summary>
     public event Action<LiveSort>? SortChanged;
     /// <summary>The user emptied the board.</summary>

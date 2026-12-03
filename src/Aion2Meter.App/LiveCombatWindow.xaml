@@ -1,10 +1,15 @@
 ﻿<Window x:Class="Aion2Meter.App.LiveCombatWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="실시간 전투" MinWidth="300" MinHeight="140"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        ResizeMode="CanResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Malgun Gothic" Foreground="{StaticResource TextBrush}">
+    <!-- every edge and corner resizes (a borderless window has no frame of its own), not only the grip at the bottom right -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <!-- A small line of hit rates under a row; nothing (and no room) while it is empty -->
         <Style x:Key="RateLine" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
@@ -58,6 +63,7 @@
         <DockPanel>
             <!-- Header -->
             <DockPanel DockPanel.Dock="Top" Margin="2,0,0,0">
+                <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Click="OnCloseClick" ToolTip="이 창 닫기 (메인창의 실시간 전투 버튼으로 다시 켭니다)" />
                 <Button DockPanel.Dock="Right" x:Name="ResetButton" Content="&#xE72C;" Style="{StaticResource IconButton}" Click="OnReset"
                         ToolTip="목록 비우기 (지금까지의 실시간 합계를 지우고 새로 시작; 처치·사망 기록에는 영향 없음)" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
