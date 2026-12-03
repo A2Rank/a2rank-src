@@ -12,7 +12,7 @@ public enum KillKind { Kill, Death, Monster, Duel }
 /// <paramref name="Abyss"/> the Abyss points that came with the kill (0: none seen) and <paramref name="Zone"/> where they were earned.
 /// </summary>
 public sealed record KillRecord(KillKind Kind, string Name, int Server, int Race, long Delta, DateTimeOffset Time,
-    uint Entity = 0, DamageStats? Damage = null, IReadOnlyList<AttackerDamage>? Attackers = null, bool Duel = false, int Class = 0, long Abyss = 0, AbyssZone Zone = AbyssZone.Unknown);
+    uint Entity = 0, DamageStats? Damage = null, IReadOnlyList<AttackerDamage>? Attackers = null, bool Duel = false, int Class = 0, long Abyss = 0, AbyssZone Zone = AbyssZone.Unknown, bool Arena = false);
 
 /// <summary>A point gain that could not be tied to a visible death (out of view, split points, ...).</summary>
 public sealed record UnmatchedGain(long Delta, DateTimeOffset Time);
@@ -30,7 +30,7 @@ public sealed class KillMatcher
     private const int MaxIdentities = 4096, MaxDeaths = 100, MaxCredited = 200, MaxSeen = 100;
 
     private sealed record Seen(DateTimeOffset Time, DeathMessage Death);
-    private sealed record Character(string Name, int Server, int Race, int Class = 0);
+    private sealed record Character(string Name, int Server, int Race, int Class = 0, uint CharacterId = 0);
     private sealed record Pending(uint Victim, long Delta, DateTimeOffset Time, DamageStats? Damage);
 
     private readonly Dictionary<uint, Character> _identities = [];
@@ -59,8 +59,12 @@ public sealed class KillMatcher
         _pending.Clear();
         _summonOwners.Clear();
         _unmatched.Clear();
-        Damage.Clear();
+        Damage.Clear(keepLive: true);   // (the live board runs out by its own time: leaving a zone, e.g. the arena, must not wipe the fight just seen)
         SelfEntity = null;
+        InArena = false;
+        _duelOpponent = _duelOther = "";
+        _arenaWins = _arenaLosses = 0;
+        _byCharacterId.Clear();
     }
 
     /// <summary>
@@ -69,14 +73,12 @@ public sealed class KillMatcher
     /// </summary>
     public void EnterWorld(uint entity, string name, int race, int server)
     {
-        // my own death brings me back into the world as the same character: the live fight window keeps its lines then (they go by their own time)
-        bool sameCharacter = SelfName == name && SelfServer == server && SelfName.Length > 0;
         SelfServer = server;
         Expire(DateTimeOffset.MaxValue);
         _identities.Clear();
         _deaths.Clear();
         _credited.Clear();
-        Damage.Clear(keepLive: sameCharacter);
+        Damage.Clear(keepLive: true);   // (the live board runs out by its own time: a fight is shown for the 30 s after its last hit, also after a new connection, a death or another character)
         _summonOwners.Clear();
         SelfName = name;
         SelfRankingRace = race is 1 or 2 ? race : null;
@@ -112,8 +114,28 @@ public sealed class KillMatcher
         _summonOwners[m.Entity] = (m.OwnerEntity, m.Owner);
     }
 
+    /// <summary>I am in the 고독의 투기장 (its messages came on this connection): everyone else there is hostile, of whatever race.</summary>
+    public bool InArena { get; private set; }
+
+    public void NoteArena() => InArena = true;
+
+    // The one I duel (09 94 names the two of the duel; until the result 0B 94): hostile whatever his race.
+    private string _duelOpponent = "";
+    private string _duelOther = "";
+    private uint _duelMe;
+
+    public void OnDuelStatus(DuelStatusMessage m)
+    {
+        // (my name may not be known yet: the message tells my entity, and the one of the two names that is not on my entity is the opponent)
+        _duelMe = m.MyEntity;
+        _duelOpponent = m.FirstName;
+        _duelOther = m.SecondName;
+    }
+
     public bool IsEnemy(uint entity)
     {
+        if (InArena && Entities.IsPlayer(entity) && entity != SelfEntity) return true;
+        if (_duelOpponent.Length > 0 && entity != _duelMe && entity != SelfEntity && _identities.TryGetValue(entity, out var duelist) && (duelist.Name == _duelOpponent || duelist.Name == _duelOther) && duelist.Name != SelfName) return true;
         if (!Entities.IsPlayer(entity))
         {
             // A summon is as hostile as its owner; a monster (no owner seen) is hostile.
@@ -136,7 +158,8 @@ public sealed class KillMatcher
     public List<KillRecord> OnIdentity(IdentityMessage m)
     {
         if (_identities.Count > MaxIdentities) _identities.Clear();
-        _identities[m.Entity] = new Character(m.Name, m.Server, m.Race, m.ClassCode);
+        _identities[m.Entity] = new Character(m.Name, m.Server, m.Race, m.ClassCode, m.CharacterId);
+        if (m.CharacterId != 0) { if (_byCharacterId.Count > MaxIdentities) _byCharacterId.Clear(); _byCharacterId[m.CharacterId] = (m.Entity, _identities[m.Entity]); }   // (kept when I enter the world again: the rounds of the arena)
         // Only an exact server match: identities often lack the server, and a same-named player may be nearby.
         if (m.Name == SelfName && (SelfServer == 0 || m.Server == SelfServer)) SelfEntity = m.Entity;
         var resolved = new List<KillRecord>();
@@ -159,6 +182,7 @@ public sealed class KillMatcher
     /// <summary>A duel ended (0B 94). Null when it is not mine (I am neither the winner nor the loser).</summary>
     public KillRecord? OnDuel(DuelMessage m, DateTimeOffset time)
     {
+        _duelOpponent = _duelOther = "";
         bool wonByName = SelfName.Length > 0 && m.WinnerName == SelfName, lostByName = SelfName.Length > 0 && m.LoserName == SelfName;
         bool won = SelfEntity == m.WinnerEntity || wonByName, lost = SelfEntity == m.LoserEntity || lostByName;
         if (won == lost) return null;
@@ -167,6 +191,48 @@ public sealed class KillMatcher
         var who = _identities.TryGetValue(other, out var c) ? c : null;
         // What we did to each other during the duel goes with it.
         return Remember(new KillRecord(KillKind.Duel, name, who?.Server ?? 0, who?.Race ?? 0, won ? 1 : -1, time, other, Damage.Take(other, time), Class: who?.Class ?? 0), withDelta: true);
+    }
+
+    private int _arenaWins, _arenaLosses;
+    private readonly Dictionary<uint, (uint Entity, Character Who)> _byCharacterId = [];
+
+    /// <summary>
+    /// A round of the 고독의 투기장 ended (25 E3): a kill when I won it, a death when I lost it, against the one whose character id is in the message (his identity message tells it); what
+    /// we did to each other in the round goes with it. Null when that one is not known (the end of the match then makes up the rounds, <see cref="OnArena"/>).
+    /// </summary>
+    public KillRecord? OnArenaRound(ArenaRoundMessage m, DateTimeOffset time)
+    {
+        InArena = true;
+        // (the identities are forgotten at every round that I lose; the ones heard on this connection are kept by character id)
+        var opponent = _byCharacterId.TryGetValue(m.WinnerCharacterId, out var w) ? w : _byCharacterId.TryGetValue(m.LoserCharacterId, out var l) ? l : ((uint, Character)?)null;
+        if (opponent is not var (other, who)) return null;
+        bool won = who.CharacterId == m.LoserCharacterId;
+        if (won) _arenaWins++; else _arenaLosses++;
+        return Remember(new KillRecord(KillKind.Duel, who.Name, who.Server, who.Race, won ? 1 : -1, time, other, Damage.Take(other, time), Class: who.Class, Arena: true), withDelta: true);
+    }
+
+    /// <summary>
+    /// A match of the 고독의 투기장 ended (28 E3, the rounds I won and lost): the rounds that were not recorded one by one (<see cref="OnArenaRound"/>) are made up now, as kills and deaths of the
+    /// same moment, against the one I traded the most damage with on the live board (it is not cleared between the rounds). Recorded like duels (no points). The damage of the match goes with the
+    /// first of the made-up ones only (on every one it would be counted again).
+    /// </summary>
+    public List<KillRecord> OnArena(ArenaResultMessage m, DateTimeOffset time)
+    {
+        InArena = true;
+        var list = new List<KillRecord>();
+        int wins = Math.Max(0, m.Wins - _arenaWins), losses = Math.Max(0, m.Losses - _arenaLosses);
+        _arenaWins = _arenaLosses = 0;
+        if (wins + losses == 0 || Damage.MostFoughtLive(time, TimeSpan.FromMinutes(3)) is not var (other, stats)) return list;
+        var who = _identities.TryGetValue(other, out var c) ? c : null;
+        string name = who?.Name ?? Damage.WhoWas(other)?.Name ?? "";
+        for (int i = 0; i < wins + losses; i++)
+        {
+            bool won = i < wins;
+            // (each one a moment later: records of the same name and time count as one)
+            var record = new KillRecord(KillKind.Duel, name, who?.Server ?? 0, who?.Race ?? 0, won ? 1 : -1, time.AddMilliseconds(i * 20), other, i == 0 ? stats : null, Class: who?.Class ?? 0, Arena: true);
+            if (Remember(record, withDelta: true) is { } kept) list.Add(kept);
+        }
+        return list;
     }
 
     /// <summary>A rank point change of <paramref name="delta"/> (non-zero) received at <paramref name="time"/>.</summary>

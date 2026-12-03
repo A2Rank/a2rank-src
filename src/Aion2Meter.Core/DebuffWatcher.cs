@@ -85,6 +85,17 @@ public sealed class DebuffWatcher
     private readonly Dictionary<(string Name, uint Target), Active> _active = [];
     private uint _lastAimed;
 
+    /// <summary>The debuffs that are on <paramref name="aimed"/> now (put on it by the other side) with the time each has left, for the aimed-target window (ones with no name of their own and endless ones left out).</summary>
+    public List<(string Name, double Left, double Total)> Snapshot(uint? aimed, DateTimeOffset time)
+    {
+        var list = new List<(string, double, double)>();
+        if (aimed is not uint now || now == 0) return list;
+        foreach (var (key, active) in _active)
+            if (key.Target == now && active.Until > time && !key.Name.StartsWith("효과 ") && (active.Until - active.Applied).TotalSeconds < 600)
+                list.Add((key.Name, (active.Until - time).TotalSeconds, Math.Max(0.1, (active.Until - active.Applied).TotalSeconds)));
+        return list;
+    }
+
     private void Remember(EffectAppliedMessage e, DateTimeOffset time, uint aimed)
     {
         string name = NameOf(e, time);

@@ -204,6 +204,24 @@ public sealed class MeterSession
             case PeriodicMessage m:
                 Matcher.Damage.Add(m, Matcher.SelfEntity, time);
                 break;
+            case DuelStatusMessage m:
+                Matcher.OnDuelStatus(m);
+                break;
+            case ArenaPresenceMessage:
+                Matcher.NoteArena();
+                break;
+            case ArenaRoundMessage m:
+                if (Matcher.OnArenaRound(m, time) is { } roundRecord)
+                {
+                    Record(roundRecord);
+                    Changed?.Invoke();
+                }
+                break;
+            case ArenaResultMessage m:
+                var rounds = Matcher.OnArena(m, time);
+                foreach (var round in rounds) Record(round);
+                if (rounds.Count > 0) Changed?.Invoke();
+                break;
             case DuelMessage m:
                 if (Matcher.OnDuel(m, time) is { } duel)
                 {
@@ -688,8 +706,27 @@ public sealed class MeterSession
     private readonly List<AbyssGain> _pairs = [];
     private static readonly TimeSpan PairKeep = TimeSpan.FromSeconds(130);
 
+    /// <summary>
+    /// A duel or an arena round moves no rank points, so no period would exist for it and "내 기록" would not show it: the period it happened in is made (or extended back to it) without a change of points.
+    /// </summary>
+    private void TouchWindow(DateTimeOffset time)
+    {
+        if (Character is null || Points.Total is not { } total) return;
+        int party = Math.Max(1, Party.Size);
+        var window = _windows.Add(0, time, party);
+        if (_windowTotals.TryGetValue(window, out var seen))
+        {
+            // (the period is there already: not one more change of points)
+            window.Events--;
+            window.Parties[party].Events--;
+            _windowTotals[window] = seen with { First = time < seen.First ? time : seen.First, Last = time > seen.Last ? time : seen.Last };
+        }
+        else _windowTotals[window] = new PeriodSpan(total, total, time, time);
+    }
+
     private void Record(KillRecord k)
     {
+        if (k.Kind == KillKind.Duel) TouchWindow(k.Time);
         // (only while the Abyss points are followed: the rank points alone are final at once)
         if (k.Delta > 0 && k.Kind is KillKind.Kill or KillKind.Monster && Abyss.Total is not null)
         {

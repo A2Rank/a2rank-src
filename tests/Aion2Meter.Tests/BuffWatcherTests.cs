@@ -23,6 +23,7 @@ public class BuffWatcherTests
     [InlineData(161700005u, "명령: 대역")]
     [InlineData(151600401u, "강철 보호막")]
     [InlineData(143500501u, "대자연의 숨결")]
+    [InlineData(100200001u, "강인함")]
     [InlineData(184400501u, "결계의 주문")]
     public void A_chosen_buff_on_the_enemy_I_aim_at_is_told(uint effect, string name) =>
         Assert.Equal(name, new BuffWatcher().Observe(Effect(Enemy, effect), Enemy, T0, IsEnemy));
@@ -86,5 +87,30 @@ public class BuffWatcherTests
         var u = new BuffWatcher();
         u.Observe(Effect(Enemy, 113800401), null, T0, IsEnemy);
         Assert.Null(u.Observe(Other, Enemy, T0.AddSeconds(10), IsEnemy));                          // over
+    }
+
+    [Fact]
+    public void The_list_shows_the_buffs_on_the_aimed_enemy_with_the_time_left_shortest_first()
+    {
+        var w = new BuffWatcher();
+        w.Observe(Effect(Enemy, 100200001, duration: 5000), Enemy, T0, IsEnemy);
+        w.Observe(Effect(Enemy, 152300501, duration: 6000), Enemy, T0.AddSeconds(1), IsEnemy);
+        var list = w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy);
+        Assert.Equal(["강인함", "빙설의 갑주"], list.Select(x => x.Name));
+        Assert.Equal(3, list[0].Left, 3);
+        Assert.Equal(5, list[0].Total, 3);
+        Assert.Empty(w.Snapshot(null, T0.AddSeconds(2), IsEnemy));            // not aimed
+        Assert.Empty(w.Snapshot(Friend, T0.AddSeconds(2), IsEnemy));          // not an enemy
+        Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(5.5), IsEnemy));        // one is over
+    }
+
+    [Fact]
+    public void A_dongmyeon_ended_early_by_himself_leaves_the_list()
+    {
+        var w = new BuffWatcher();
+        w.Observe(Effect(Enemy, 154100401, duration: 7000), Enemy, T0, IsEnemy);
+        Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy));
+        w.Observe(new DamageMessage(Enemy, Enemy, 4, 10000, 26304, [], 1541000413), Enemy, T0.AddSeconds(2.6), IsEnemy);
+        Assert.Empty(w.Snapshot(Enemy, T0.AddSeconds(2.7), IsEnemy));
     }
 }

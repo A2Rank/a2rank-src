@@ -65,7 +65,7 @@ public partial class KillDetailWindow : Window
         {
             n++;
             var d = e.Damage;
-            choices.Add(new EntryChoice($"{n}번째 · {Kst.Of(e.Time):HH:mm:ss}" + (e.Duel ? " · 결투" : ""), e.Duel ? "결투" : Fmt.Signed(byAbyss ? e.Abyss : e.Delta), death ? loss : gain,
+            choices.Add(new EntryChoice($"{n}번째 · {Kst.Of(e.Time):HH:mm:ss}" + (e.Duel ? " · " + (e.Arena ? "고투" : "결투") : ""), e.Duel ? (e.Arena ? "고투" : "결투") : Fmt.Signed(byAbyss ? e.Abyss : e.Delta), death ? loss : gain,
                 Summary(d?.Dealt ?? 0, d?.Received ?? 0), d?.Dealt ?? 0, d?.Received ?? 0, d?.DealtBySkill, d?.ReceivedBySkill, e.Attackers, d?.DealtHow, d?.ReceivedHow, d?.HealBySkill));
         }
 

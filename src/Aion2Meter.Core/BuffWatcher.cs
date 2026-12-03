@@ -13,7 +13,7 @@ namespace Aion2Meter.Core;
 public sealed class BuffWatcher
 {
     /// <summary>The buffs that can be chosen.</summary>
-    public static readonly string[] Names = ["구원", "근성", "결계의 주문", "동면", "빙설의 갑주", "명령: 대역", "강철 보호막", "대자연의 숨결"];
+    public static readonly string[] Names = ["구원", "근성", "결계의 주문", "동면", "빙설의 갑주", "명령: 대역", "강철 보호막", "대자연의 숨결", "강인함"];
 
     private static readonly Dictionary<uint, string> Effects = new()
     {
@@ -24,6 +24,7 @@ public sealed class BuffWatcher
         [161700005] = "명령: 대역", [161700015] = "명령: 대역",   // 정령성, 6 s: the damage he takes is shared with his spirit (a hit about 58 % smaller, twice as many hits); lands on the spirit and on the player
         [151600401] = "강철 보호막",                                // 60 s, on himself: a shield (no change in the number of hits)
         [143500401] = "대자연의 숨결", [143500501] = "대자연의 숨결",   // 6 s / 10 s, on himself: no drop in the damage (a heal over time?), told as a defensive buff all the same
+        [100200001] = "강인함", [100200101] = "강인함",   // 5 s / 7 s, no end message and no early refresh in the recordings (837 applications): the end is the time the message tells
         [184400401] = "결계의 주문", [184400501] = "결계의 주문",   // 호법성, 4 s (3 s + 1 s of the talent): the life does not go under 10 % (the hits go on, no drop in them)
     };
 
@@ -43,6 +44,8 @@ public sealed class BuffWatcher
         uint now = aimed ?? 0;
         bool aimChanged = now != _lastAimed;
         _lastAimed = now;
+        if (message is DamageMessage { Stamp: >= 1541000000 and < 1542000000 } release && release.Source == release.Target && _active.TryGetValue(("동면", release.Target), out var ended) && ended.Until > time)
+            ended.Until = time;   // 동면 ended by himself earlier: the heal he gets on himself (skill key 1541) comes at that moment, none when it runs out
         if (message is EffectAppliedMessage a && Effects.TryGetValue(a.EffectId, out var name))
         {
             if (_active.Count > 64) Prune(time);
@@ -66,6 +69,18 @@ public sealed class BuffWatcher
                 return n;
             }
         return null;
+    }
+
+    /// <returns>The buffs (only the <paramref name="wanted"/> ones when given) that are on the enemy I aim at now with the time each has left (the shortest first): for the list window (ver2).</returns>
+    public List<(string Name, double Left, double Total)> Snapshot(uint? aimed, DateTimeOffset time, Func<uint, bool> isEnemy, IReadOnlyCollection<string>? wanted = null)
+    {
+        var list = new List<(string, double, double)>();
+        if (aimed is not uint now || now == 0 || !isEnemy(now)) return list;
+        foreach (var n in Names)
+            if ((wanted is null || wanted.Contains(n)) && _active.TryGetValue((n, now), out var buff) && buff.Until > time)
+                list.Add((n, (buff.Until - time).TotalSeconds, Math.Max(0.1, (buff.Until - buff.Applied).TotalSeconds)));
+        list.Sort((a, b) => a.Item2.CompareTo(b.Item2));
+        return list;
     }
 
     private void Prune(DateTimeOffset time)

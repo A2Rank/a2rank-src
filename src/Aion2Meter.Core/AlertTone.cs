@@ -7,6 +7,9 @@ public static class AlertTone
 {
     private const int Rate = 44100;
 
+    /// <summary>A tone number from here on is a sound the user added (<c>CustomBase</c> + its id); below, an index of <see cref="ToneNames"/>.</summary>
+    public const int CustomBase = 100;
+
     /// <summary>The sounds every alert can be given (the index is what the settings keep): the first five are the ones the alerts had before there was a choice.</summary>
     public static readonly string[] ToneNames = ["차임", "짧은 음", "띵동", "띠링", "높은 짧은 음", "낮은 짧은 음", "삐삐", "삐삐삐", "내려오는 차임", "경고음"];
 

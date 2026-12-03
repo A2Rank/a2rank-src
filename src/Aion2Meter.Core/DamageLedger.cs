@@ -231,6 +231,17 @@ public sealed class DamageLedger
         }).OrderByDescending(o => o.Dealt + o.Received).ThenBy(o => o.Entity)];
     }
 
+    /// <summary>Who a line of the live board was when last drawn (the identities are forgotten when I enter the world again); null when not known.</summary>
+    public (string Name, int Server, int Class)? WhoWas(uint entity) => _live.TryGetValue(entity, out var e) ? e.Who : null;
+
+    /// <summary>The opponent I fought most lately on the live board (the whole match of the arena: it is not cleared between the rounds) with what we did to each other; null when there is none.</summary>
+    public (uint Entity, DamageStats Stats)? MostFoughtLive(DateTimeOffset now, TimeSpan within)
+    {
+        var best = _live.Where(x => now - x.Value.Last <= within).OrderByDescending(x => x.Value.Dealt + x.Value.Received).Select(x => ((uint Entity, Entry E)?)(x.Key, x.Value)).FirstOrDefault();
+        if (best is not var (entity, e)) return null;
+        return (entity, new DamageStats(e.Dealt, e.Received, e.DealtHits, e.ReceivedHits, List(e.DealtSkills), List(e.ReceivedSkills), e.DealtHow, e.ReceivedHow, []));
+    }
+
     /// <summary>Empties the live board (the damage kept for the next kill or death is not touched).</summary>
     public void ClearLive() => _live.Clear();
 

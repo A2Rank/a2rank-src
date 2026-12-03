@@ -101,6 +101,8 @@ public sealed class MeterStore : IDisposable
                 Execute($"ALTER TABLE kills ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
         // ... and the class of the other player (PlayerClass code, 0 = not known).
         if (!killColumns.Contains("class")) Execute("ALTER TABLE kills ADD COLUMN class INTEGER NOT NULL DEFAULT 0");
+        // ... and whether it was a round of the 고독의 투기장 (a duel kind that is told apart from the 결투).
+        if (!killColumns.Contains("arena")) Execute("ALTER TABLE kills ADD COLUMN arena INTEGER NOT NULL DEFAULT 0");
         // Gains saved before the rank points of a gain were kept.
         if (!Query("SELECT name FROM pragma_table_info('abyss_gains')", [], r => r.GetString(0)).Contains("rank_points"))
             Execute("ALTER TABLE abyss_gains ADD COLUMN rank_points INTEGER NOT NULL DEFAULT 0");
@@ -218,18 +220,18 @@ public sealed class MeterStore : IDisposable
         Query("SELECT character FROM buckets GROUP BY character ORDER BY MAX(start_ms) DESC", [], r => r.GetString(0));
 
     public void AddKill(string character, KillRecord k) =>
-        Execute("INSERT INTO kills (character, time_ms, kind, name, server, race, delta, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class, abyss, zone) VALUES ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
+        Execute("INSERT INTO kills (character, time_ms, kind, name, server, race, delta, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class, abyss, zone, arena) VALUES ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
             [character, Ms(k.Time), (int)k.Kind, k.Name, k.Server, k.Race, k.Delta,
              k.Damage?.Dealt ?? 0, k.Damage?.Received ?? 0, k.Damage?.DealtHits ?? 0, k.Damage?.ReceivedHits ?? 0,
              SkillDamage.Encode(k.Damage?.DealtBySkill), SkillDamage.Encode(k.Damage?.ReceivedBySkill),
              k.Attackers is { Count: > 0 } a ? System.Text.Json.JsonSerializer.Serialize(a) : "",
-             k.Damage?.DealtHow?.Encode() ?? "", k.Damage?.ReceivedHow?.Encode() ?? "", SkillDamage.Encode(k.Damage?.HealBySkill), k.Class, k.Abyss, (int)k.Zone]);
+             k.Damage?.DealtHow?.Encode() ?? "", k.Damage?.ReceivedHow?.Encode() ?? "", SkillDamage.Encode(k.Damage?.HealBySkill), k.Class, k.Abyss, (int)k.Zone, k.Arena ? 1 : 0]);
 
     public List<KillRecord> KillsSince(string character, DateTimeOffset since) => KillsBetween(character, since, null);
 
     /// <summary>The character's kills in [<paramref name="since"/>, <paramref name="until"/>) (no upper limit when null), oldest first.</summary>
     public List<KillRecord> KillsBetween(string character, DateTimeOffset since, DateTimeOffset? until) =>
-        Query("SELECT kind, name, server, race, delta, time_ms, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class, abyss, zone FROM kills WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 ORDER BY time_ms, id",
+        Query("SELECT kind, name, server, race, delta, time_ms, dealt, received, dealt_hits, received_hits, dealt_skills, received_skills, attackers, dealt_how, received_how, healed_skills, class, abyss, zone, arena FROM kills WHERE character = $0 AND time_ms >= $1 AND time_ms < $2 ORDER BY time_ms, id",
             [character, Ms(since), until is { } u ? Ms(u) : long.MaxValue],
             r => new KillRecord((KillKind)r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt64(4), Time(r.GetInt64(5)),
                 Damage: r.GetInt64(6) == 0 && r.GetInt64(7) == 0
@@ -237,7 +239,7 @@ public sealed class MeterStore : IDisposable
                     : new DamageStats(r.GetInt64(6), r.GetInt64(7), r.GetInt32(8), r.GetInt32(9),
                         SkillDamage.Decode(r.GetString(10)), SkillDamage.Decode(r.GetString(11)),
                         HitStats.Decode(r.GetString(13)), HitStats.Decode(r.GetString(14)), SkillDamage.Decode(r.GetString(15))),
-                Attackers: DecodeAttackers(r.GetString(12)), Class: r.GetInt32(16), Abyss: r.GetInt64(17), Zone: (AbyssZone)r.GetInt32(18)));
+                Attackers: DecodeAttackers(r.GetString(12)), Class: r.GetInt32(16), Abyss: r.GetInt64(17), Zone: (AbyssZone)r.GetInt32(18), Arena: r.GetInt32(19) != 0));
 
     private static IReadOnlyList<AttackerDamage>? DecodeAttackers(string json)
     {

@@ -370,11 +370,78 @@ public partial class SettingsWindow : Window
         SelfBuffVolumeText.Text = $"{s.SelfBuffVolume}%";
     }
 
+    private void OnBuffBoardFontSize(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (BuffBoardFontText is null) return; // during InitializeComponent
+        BuffBoardFontText.Text = $"{e.NewValue:0.#}";
+        if (_loading) return;
+        _controller.SetBuffBoardFontSize(e.NewValue);
+    }
+
+    private void OnBuffBoardOrderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || BuffBoardOrder.SelectedIndex < 0) return;
+        _controller.SetTargetBuffBoard(TargetBuffBoard.IsChecked == true, [.. TargetBuffBoardList.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => (string)x.Content)], BuffBoardAlwaysThrough.IsChecked == true, BuffBoardDebuffs.IsChecked == true, [.. BuffBoardDebuffBoxes().Where(x => x.IsChecked == true).Select(x => (string)x.Tag)], BuffBoardOrder.SelectedIndex);
+    }
+
+    private IEnumerable<CheckBox> BuffBoardDebuffBoxes() => BuffBoardDebuffPanel.Children.OfType<WrapPanel>().SelectMany(w => w.Children.OfType<CheckBox>());
+
+    /// <summary>"▸ 검성 (2/6)": closed or open, and how many of its debuffs are chosen.</summary>
+    private void BuffBoardHeader(TextBlock header)
+    {
+        var wrap = (WrapPanel)BuffBoardDebuffPanel.Children[BuffBoardDebuffPanel.Children.IndexOf(header) + 1];
+        int count = wrap.Children.OfType<CheckBox>().Count(b => b.IsChecked == true);
+        header.Text = (wrap.Visibility == Visibility.Visible ? "▾ " : "▸ ") + (string)header.Tag + $" ({count}/{wrap.Children.Count})";
+        header.Foreground = (System.Windows.Media.Brush)FindResource(count > 0 ? "AccentBrush" : "FaintBrush");
+    }
+
+    private void BuildBuffBoardDebuffs()
+    {
+        if (BuffBoardDebuffPanel.Children.Count > 0) return;
+        foreach (var (group, names) in DebuffWatcher.Catalog)
+        {
+            var header = new TextBlock { Style = (Style)FindResource("Note"), Margin = new Thickness(0, 6, 0, 0), FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand, Tag = group };
+            var wrap = new WrapPanel { Visibility = Visibility.Collapsed };
+            header.MouseLeftButtonUp += (_, _) =>
+            {
+                wrap.Visibility = wrap.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                BuffBoardHeader(header);
+            };
+            foreach (var name in names)
+            {
+                var box = new CheckBox { Content = name, Tag = name, Margin = new Thickness(0, 3, 16, 3) };
+                box.Click += (s, e) => { OnTargetBuffBoardChanged(s, e); BuffBoardHeader(header); };
+                wrap.Children.Add(box);
+            }
+            BuffBoardDebuffPanel.Children.Add(header);
+            BuffBoardDebuffPanel.Children.Add(wrap);
+        }
+    }
+
+    private void OnBuffBoardDebuffAll(object sender, RoutedEventArgs e)
+    {
+        bool on = (string)((Button)sender).Tag == "1";
+        foreach (var box in BuffBoardDebuffBoxes()) box.IsChecked = on;
+        foreach (var header in BuffBoardDebuffPanel.Children.OfType<TextBlock>()) BuffBoardHeader(header);
+        OnTargetBuffBoardChanged(BuffBoardDebuffs, e);
+    }
+
+    private void OnArenaAutoInfoChanged(object sender, RoutedEventArgs e) => _controller.SetArenaAutoInfo(ArenaAutoInfo.IsChecked == true);
+
+    private void OnTargetBuffBoardChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender is CheckBox { IsChecked: true, Tag: string } debuffBox && BuffBoardDebuffBoxes().Contains(debuffBox)) BuffBoardDebuffs.IsChecked = true;   // a debuff was ticked: debuffs are switched on with it
+        if (sender is CheckBox { IsChecked: true } && sender != TargetBuffBoard && sender != BuffBoardAlwaysThrough && sender != BuffBoardDebuffs) TargetBuffBoard.IsChecked = true;
+        string[] names = [.. TargetBuffBoardList.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => (string)x.Content)];
+        _controller.SetTargetBuffBoard(TargetBuffBoard.IsChecked == true, names, BuffBoardAlwaysThrough.IsChecked == true, BuffBoardDebuffs.IsChecked == true, [.. BuffBoardDebuffBoxes().Where(x => x.IsChecked == true).Select(x => (string)x.Tag)], Math.Max(0, BuffBoardOrder.SelectedIndex));
+    }
+
     private void OnTargetBuffChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         if (sender is CheckBox { IsChecked: true } && sender != TargetBuffAlert) TargetBuffAlert.IsChecked = true;   // a buff was ticked: the alert is switched on with it
-        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문"), (TargetBuffDongmyeon, "동면"), (TargetBuffBinggap, "빙설의 갑주"), (TargetBuffDaeyeok, "명령: 대역"), (TargetBuffGangbo, "강철 보호막"), (TargetBuffDaejayeon, "대자연의 숨결") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
+        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문"), (TargetBuffDongmyeon, "동면"), (TargetBuffBinggap, "빙설의 갑주"), (TargetBuffDaeyeok, "명령: 대역"), (TargetBuffGangbo, "강철 보호막"), (TargetBuffDaejayeon, "대자연의 숨결"), (TargetBuffGangin, "강인함") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
         _controller.SetTargetBuffAlert(TargetBuffAlert.IsChecked == true, names);
         RefreshTargetBuff();
     }
@@ -403,6 +470,25 @@ public partial class SettingsWindow : Window
         TargetBuffDaeyeok.IsChecked = s.TargetBuffNames.Contains("명령: 대역");
         TargetBuffGangbo.IsChecked = s.TargetBuffNames.Contains("강철 보호막");
         TargetBuffDaejayeon.IsChecked = s.TargetBuffNames.Contains("대자연의 숨결");
+        TargetBuffGangin.IsChecked = s.TargetBuffNames.Contains("강인함");
+        if (TargetBuffBoardList.Children.Count == 0)
+            foreach (var name in Aion2Meter.Core.BuffWatcher.Names)
+            {
+                var box = new CheckBox { Content = name, Margin = new Thickness(0, 0, 16, 0) };
+                box.Click += OnTargetBuffBoardChanged;
+                TargetBuffBoardList.Children.Add(box);
+            }
+        foreach (var box in TargetBuffBoardList.Children.OfType<CheckBox>()) box.IsChecked = s.TargetBuffBoardNames.Contains((string)box.Content);
+        TargetBuffBoard.IsChecked = s.TargetBuffBoard;
+        BuffBoardAlwaysThrough.IsChecked = s.BuffBoardAlwaysThrough;
+        ArenaAutoInfo.IsChecked = s.ArenaAutoInfo;
+        BuffBoardDebuffs.IsChecked = s.BuffBoardDebuffs;
+        if (BuffBoardFontSlider.Value != s.BuffBoardFontSize) BuffBoardFontSlider.Value = s.BuffBoardFontSize;
+        BuffBoardFontText.Text = $"{s.BuffBoardFontSize:0.#}";
+        if (BuffBoardOrder.SelectedIndex != s.BuffBoardOrder) BuffBoardOrder.SelectedIndex = s.BuffBoardOrder;
+        BuildBuffBoardDebuffs();
+        foreach (var box in BuffBoardDebuffBoxes()) box.IsChecked = s.BuffBoardDebuffNames.Contains((string)box.Tag);
+        foreach (var header in BuffBoardDebuffPanel.Children.OfType<TextBlock>()) BuffBoardHeader(header);
         TargetBuffVolumeSlider.IsEnabled = s.TargetBuffAlert;
         if (TargetBuffVolumeSlider.Value != s.TargetBuffVolume) TargetBuffVolumeSlider.Value = s.TargetBuffVolume;
         TargetBuffVolumeText.Text = $"{s.TargetBuffVolume}%";
@@ -454,24 +540,83 @@ public partial class SettingsWindow : Window
     }
 
     private bool _loadingTones;
+    private readonly List<int> _toneValues = [];   // the tone number of every entry of the lists (built-in ones, then the ones the user added)
+
+    /// <summary>The rows of "내 알림음": the name (editable), a button to hear it and one to remove it.</summary>
+    private string _soundRows = "";
+
+    private void LoadCustomSounds()
+    {
+        // the window is refreshed every second: the rows are made again only when a sound was added, removed or renamed (a name being typed must not be thrown away)
+        string signature = string.Join("|", _controller.Settings.CustomSounds.Select(x => x.Id + ":" + x.Name));
+        if (signature == _soundRows && CustomSoundList.Children.Count == _controller.Settings.CustomSounds.Count) return;
+        _soundRows = signature;
+        CustomSoundList.Children.Clear();
+        foreach (var sound in _controller.Settings.CustomSounds.ToList())
+        {
+            int id = sound.Id;
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var remove = new Button { Content = "삭제", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2, 8, 2) };
+            var hear = new Button { Content = "듣기", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2, 8, 2) };
+            var name = new TextBox { Text = sound.Name, MaxLength = 30, Padding = new Thickness(4, 2, 4, 2), ToolTip = "이름을 바꾸고 Enter" };
+            DockPanel.SetDock(remove, Dock.Right);
+            DockPanel.SetDock(hear, Dock.Right);
+            hear.Click += (_, _) => _controller.PlayCustomPreview(id);
+            remove.Click += (_, _) => { _controller.RemoveCustomSound(id); AddSoundNote.Text = ""; RefreshDebuff(); };
+            void Commit()
+            {
+                if (name.Text == sound.Name) return;
+                name.Text = _controller.RenameCustomSound(id, name.Text);
+                LoadTones();
+            }
+            name.LostKeyboardFocus += (_, _) => Commit();
+            name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Commit(); Keyboard.ClearFocus(); } };
+            row.Children.Add(remove);
+            row.Children.Add(hear);
+            row.Children.Add(name);
+            CustomSoundList.Children.Add(row);
+        }
+        AddSoundButton.IsEnabled = _controller.Settings.CustomSounds.Count < Controller.MaxCustomSounds;
+    }
+
+    private void OnAddSound(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Title = "알림음 파일", Filter = "소리 파일 (*.wav;*.mp3)|*.wav;*.mp3", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true) return;
+        AddSoundNote.Text = _controller.AddCustomSound(dialog.FileName) ?? "";
+        RefreshDebuff();
+    }
+
+    private static string ToneLabel(int number, string name) => $"{number}. {(name.Length > 22 ? name[..22] + "…" : name)}";
 
     /// <summary>The list of sounds of every alert, with the one that is set (without playing it).</summary>
     private void LoadTones()
     {
         var s = _controller.Settings;
         _loadingTones = true;
+        _toneValues.Clear();
+        var labels = new List<string>();
+        for (int i = 0; i < AlertTone.ToneNames.Length; i++) { _toneValues.Add(i); labels.Add(ToneLabel(i + 1, AlertTone.ToneNames[i])); }
+        for (int i = 0; i < s.CustomSounds.Count; i++) { _toneValues.Add(AlertTone.CustomBase + s.CustomSounds[i].Id); labels.Add(ToneLabel(AlertTone.ToneNames.Length + i + 1, s.CustomSounds[i].Name)); }
         foreach (var (box, tone) in new[] { (BossTone, s.BossTone), (TargetTone, s.TargetTone), (DebuffTone, s.DebuffTone), (TargetDebuffTone, s.TargetDebuffTone), (TargetBuffTone, s.TargetBuffTone), (SelfBuffTone, s.SelfBuffTone) })
         {
-            if (box.Items.Count == 0) foreach (var name in AlertTone.ToneNames) box.Items.Add(name);
-            box.SelectedIndex = Math.Clamp(tone, 0, AlertTone.ToneNames.Length - 1);
+            // (the lists are filled again only when they changed: an open list must not be closed by the refresh every second)
+            if (box.Items.Count != labels.Count || !labels.SequenceEqual(box.Items.Cast<string>()))
+            {
+                box.Items.Clear();
+                foreach (var label in labels) box.Items.Add(label);
+            }
+            int index = Math.Max(0, _toneValues.IndexOf(tone));
+            if (box.SelectedIndex != index) box.SelectedIndex = index;
         }
+        LoadCustomSounds();
         _loadingTones = false;
     }
 
     private void OnToneChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingTones || _loading || sender is not ComboBox { Tag: string alert, SelectedIndex: >= 0 } box) return;
-        _controller.SetTone(alert, box.SelectedIndex);
+        if (box.SelectedIndex < _toneValues.Count) _controller.SetTone(alert, _toneValues[box.SelectedIndex]);
     }
 
     private void RefreshDebuff()

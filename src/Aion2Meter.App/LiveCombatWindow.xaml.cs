@@ -191,7 +191,7 @@ public partial class LiveCombatWindow : Window
     /// </summary>
     private static string Rates(HitStats h, bool received, LiveOptions view)
     {
-        if (h.IsEmpty) return "";
+        if (h.IsEmpty || !(received ? view.Received : view.Dealt)) return "";   // (the line of what I did / took is off: its rates are not shown either)
         var v = received ? view.ReceivedRates : view.DealtRates;
         string Pct(int n, int of) => of == 0 ? "-" : $"{n * 100.0 / of:0}%";
         var parts = new List<string>();

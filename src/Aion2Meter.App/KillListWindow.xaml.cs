@@ -160,7 +160,7 @@ public partial class KillListWindow : Window
                 ? (many.Count > MaxSplit ? "… " : "") + string.Join(" · ", many.TakeLast(MaxSplit).Select(e => Fmt.Signed(Shown(e)))) : "";
             var latest = t.Entries?.LastOrDefault()?.Damage;
             long latestDealt = latest?.Dealt ?? 0, latestReceived = latest?.Received ?? 0;
-            return new KillRow(key, t.Name, Servers.Label(t.Server), t.Count.ToString(), t.Entries is { Count: > 0 } es && es.All(e => e.Duel) ? "결투" : Fmt.Signed(abyssView ? t.Entries?.Sum(e => e.Abyss) ?? 0 : t.Points),
+            return new KillRow(key, t.Name, Servers.Label(t.Server), t.Count.ToString(), t.Entries is { Count: > 0 } es && es.All(e => e.Duel) ? (es.All(e => e.Arena) ? "고투" : "결투") : Fmt.Signed(abyssView ? t.Entries?.Sum(e => e.Abyss) ?? 0 : t.Points),
                 $"{Kst.Of(t.Last):HH:mm}", pinned ? FontWeights.Bold : FontWeights.SemiBold,
                 NameColor: pinned ? repeat : text,
                 BadgeBackground: death ? loss : pinned ? repeat : tile,

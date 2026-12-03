@@ -42,6 +42,24 @@ public sealed class AppSettings
     public bool TargetBuffAlert { get; set; }
     public string[] TargetBuffNames { get; set; } = ["구원", "근성", "결계의 주문"];
     public int TargetBuffVolume { get; set; } = 60;
+    /// <summary>ver2 of the aimed-target buff alert: a small window with the buffs of the aimed enemy and the time each has left.</summary>
+    public bool TargetBuffBoard { get; set; }
+    /// <summary>With "main window only" click-through on, the buff list window lets the mouse through all the same.</summary>
+    public bool BuffBoardAlwaysThrough { get; set; }
+    /// <summary>In the 고독의 투기장 the opponent's character info (official search) opens by itself when the opponent shows up.</summary>
+    public bool ArenaAutoInfo { get; set; }
+    /// <summary>The aimed-target window shows the debuffs on the aimed one too.</summary>
+    public bool BuffBoardDebuffs { get; set; }
+    /// <summary>The order of the lines of the window (debuffs above buffs either way): 0 = the shortest time left first, 1 = the order they landed (the oldest first).</summary>
+    public int BuffBoardOrder { get; set; }
+    /// <summary>The size of the names in the window (the window is as wide as the text needs: 11.5 is the usual).</summary>
+    public double BuffBoardFontSize { get; set; } = 11.5;
+    /// <summary>Which of the debuffs known by name (<see cref="DebuffWatcher.Catalog"/>) the window shows; one that is not in the catalog is shown whenever debuffs are on.</summary>
+    public string[] BuffBoardDebuffNames { get; set; } = [];
+    /// <summary>The buffs the list window shows (its own choice, apart from the sound alert's).</summary>
+    public string[] TargetBuffBoardNames { get; set; } = [.. BuffWatcher.Names];
+    public double? BuffBoardLeft { get; set; }
+    public double? BuffBoardTop { get; set; }
     /// <summary>Buff alert on me: a tone when one of the chosen buffs (구원, 결계의 주문) of another player lands on me.</summary>
     public bool SelfBuffAlert { get; set; }
     public string[] SelfBuffNames { get; set; } = ["구원", "결계의 주문"];
@@ -86,6 +104,8 @@ public sealed class AppSettings
     public int GoalAllRank { get; set; } = 100;
     public bool ShowClassGoal { get; set; }
     public int GoalClassRank { get; set; } = 10;
+    /// <summary>The alert sounds the user added (copied into the data folder, \sounds): they follow the built-in ones in the choice of every alert, tone number = <see cref="AlertTone.CustomBase"/> + <see cref="CustomSound.Id"/>.</summary>
+    public List<CustomSound> CustomSounds { get; set; } = [];
     /// <summary>Where the character info window was last (it opens there again; null: not yet).</summary>
     public double? CharInfoLeft { get; set; }
     public double? CharInfoTop { get; set; }
@@ -199,6 +219,14 @@ public sealed class AppSettings
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
         File.Move(tmp, path, overwrite: true);
     }
+}
+
+/// <summary>An alert sound the user added: its number (it never changes), the name shown in the lists and the file name in the data folder's sounds folder.</summary>
+public sealed class CustomSound
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string File { get; set; } = "";
 }
 
 /// <summary>

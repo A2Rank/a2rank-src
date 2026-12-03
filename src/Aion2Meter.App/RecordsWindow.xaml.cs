@@ -315,6 +315,8 @@ public partial class RecordsWindow : Window
     }
 
     /// <summary>The Abyss points that came with a kill (this PC keeps them with the kill; the server does not have them).</summary>
+    private bool IsArena(PeriodKill k) => _localKills.TryGetValue((k.Time, k.Kind, k.Delta), out var local) && local.Arena;
+
     private long AbyssOfKill(PeriodKill k) => _localKills.TryGetValue((k.Time, k.Kind, k.Delta), out var local) ? local.Abyss : 0;
 
     /// <summary>One period per Korean-time day: gains, losses, events, parties and kills added up; the points go from the first start to the last end.</summary>
@@ -479,8 +481,8 @@ public partial class RecordsWindow : Window
 
         var totals = new UniformGrid { Columns = 2, Margin = new Thickness(-3, 0, -3, 6) };
         totals.Children.Add(Tile(AbyssView ? "총 어비스 포인트 (시작 → 끝)" : "총 포인트 (시작 → 끝)", AbyssView && p.T1 == 0 ? "-" : $"{p.T0:N0} → {p.T1:N0}", size: 13));
-        int kills = p.Kills.Count(k => k.Kind == 0), deaths = p.Kills.Count(k => k.Kind == 1), duels = p.Kills.Count(k => k.Kind == 3), monsters = p.Kills.Count(k => k.Kind == 2);
-        totals.Children.Add(Tile("처치 · 사망 · 결투", $"{kills} · {deaths} · {duels}" + (monsters > 0 ? $"   (몬스터 {monsters})" : ""), size: 13));
+        int kills = p.Kills.Count(k => k.Kind == 0), deaths = p.Kills.Count(k => k.Kind == 1), arenas = p.Kills.Count(k => k.Kind == 3 && IsArena(k)), duels = p.Kills.Count(k => k.Kind == 3) - arenas, monsters = p.Kills.Count(k => k.Kind == 2);
+        totals.Children.Add(Tile("처치 · 사망 · 결투 · 고투", $"{kills} · {deaths} · {duels} · {arenas}" + (monsters > 0 ? $"   (몬스터 {monsters})" : ""), size: 13));
         Detail.Children.Add(totals);
         if (p.RankLine.Length > 0)
         {
@@ -580,7 +582,7 @@ public partial class RecordsWindow : Window
     private FrameworkElement KillLine(PeriodKill k, Brush color)
     {
         // kinds: 0 kill, 1 death, 3 duel (points +1 / -1 = won / lost); the column says which side, so only a duel needs a word
-        string duel = k.Kind == 3 ? (k.Delta > 0 ? "결투 승" : "결투 패") + "  " : "";
+        string duel = k.Kind == 3 ? (IsArena(k) ? "고투" : "결투") + (k.Delta > 0 ? " 승" : " 패") + "  " : "";
         // (the Abyss view: the Abyss points that came with the kill; my deaths lose none)
         string points = k.Kind == 3 ? "" : AbyssView ? (k.Kind == 1 ? "" : Fmt.Signed(AbyssOfKill(k)) + "  ") : Fmt.Signed(k.Delta) + "  ";
         string who = k.Name.Length == 0 ? "" : k.Name + (k.Server > 0 ? $" ({Servers.Label(k.Server)})" : "");

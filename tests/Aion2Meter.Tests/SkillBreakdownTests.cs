@@ -172,7 +172,7 @@ public class AttackerBreakdownTests
     }
 
     [Fact]
-    public void The_live_board_survives_my_own_death_and_return_but_not_another_character()
+    public void The_live_board_survives_my_own_death_and_a_new_connection_and_runs_out_by_its_own_time()
     {
         var matcher = new KillMatcher();
         matcher.EnterWorld(Me, "아라", 1, 1019);
@@ -184,8 +184,8 @@ public class AttackerBreakdownTests
         var kept = Assert.Single(matcher.Live(At(1, 10)));
         Assert.Equal(("저승사자", 9_000L), (kept.Name, kept.Received));
 
-        matcher.EnterWorld(Me, "다른캐릭", 1, 1019);             // another character: a new board
-        Assert.Empty(matcher.Live(At(1, 12)));
+        matcher.EnterWorld(Me, "다른캐릭", 1, 1019);             // another character or a new connection: the fight just seen stays
+        Assert.Single(matcher.Live(At(1, 12)));
     }
 
     [Fact]

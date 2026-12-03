@@ -132,6 +132,18 @@ public sealed record EffectAppliedMessage(uint Target, uint Source, uint EffectI
 public sealed record SpawnMessage(uint Entity, string Owner, uint Template = 0, uint OwnerEntity = 0) : GameMessage;
 
 /// <summary>0B 94: a duel (결투) ended: who won and who lost, by entity number and name (docs/PROTOCOL.md §3.8). 4 of 4 results of a recording matched.</summary>
+/// <summary>28 E3: the end of a match in the 고독의 투기장 (1 against 1, best of 3 rounds; docs/PROTOCOL.md): my character id and the rounds I won and lost (3-0 / 0-3 in the two recordings).</summary>
+/// <summary>25 E3 (18 bytes): a round of the 고독의 투기장 ended: the character id (u32) of the winner, u16 0, u16 server, then the loser's the same way (the id of the one I fought is in his identity message).</summary>
+public sealed record ArenaRoundMessage(uint WinnerCharacterId, uint LoserCharacterId) : GameMessage;
+
+/// <summary>26 E3: a message of the 고독의 투기장 (round start and round end): I am in the arena, where everyone else is hostile whatever the race.</summary>
+public sealed record ArenaPresenceMessage : GameMessage;
+
+public sealed record ArenaResultMessage(uint CharacterId, int Wins, int Losses) : GameMessage;
+
+/// <summary>09 94: the state of a duel (<paramref name="State"/> 2 = it starts, 3 = it begins 3 s later) with the names of the two (docs/PROTOCOL.md 3.8).</summary>
+public sealed record DuelStatusMessage(uint MyEntity, byte State, string FirstName, string SecondName) : GameMessage;
+
 public sealed record DuelMessage(uint WinnerEntity, uint LoserEntity, string WinnerName, string LoserName) : GameMessage;
 
 public sealed record PartyStatusMessage(ulong CharacterId) : PartyMessage(CharacterId);
@@ -177,6 +189,10 @@ public static class MessageParser
                 (0x0C, 0x92) => ParsePartyInviteEnded(m),
                 (0x1C, 0x92) => ParsePartyStatus(m),
                 (0x0B, 0x94) => ParseDuel(m),
+                (0x09, 0x94) => ParseDuelStatus(m),
+                (0x28, 0xE3) => ParseArenaResult(m),
+                (0x25, 0xE3) => ParseArenaRound(m),
+                (0x26, 0xE3) => new ArenaPresenceMessage(),
                 (0x41, 0x36) => ParseSpawn(m),
                 (0x05, 0x38) => ParsePeriodic(m),
                 (0x2A, 0x38) => ParseEffectApplied(m),
@@ -565,6 +581,40 @@ public static class MessageParser
             catch (DecoderFallbackException) { }
         }
         return new SpawnMessage(entity, "", template, ownerEntity);
+    }
+
+    // 25 E3 (18 bytes): u32 winner character id, u16 0, u16 server, u32 loser character id, u16 0, u16 server (2026-12-03: the id of the one I fought is the winner of the rounds I lost).
+    private static ArenaRoundMessage? ParseArenaRound(ReadOnlySpan<byte> m)
+    {
+        if (m.Length != 18) return null;
+        var r = new ByteReader(m, 2);
+        uint winner = r.UInt32();
+        var r2 = new ByteReader(m, 10);
+        uint loser = r2.UInt32();
+        return winner != 0 && loser != 0 ? new ArenaRoundMessage(winner, loser) : null;
+    }
+
+    // 28 E3 (21 bytes): 02, u32 (a counter), u8 (2 after a loss, 3 after a win), 01, u32 my character id, u16 0, u16 (ee 03), then the rounds I won and I lost (two bytes), two more bytes.
+    private static ArenaResultMessage? ParseArenaResult(ReadOnlySpan<byte> m)
+    {
+        if (m.Length != 21) return null;
+        var r = new ByteReader(m, 9);
+        uint id = r.UInt32();
+        return id != 0 ? new ArenaResultMessage(id, m[17], m[18]) : null;
+    }
+
+    // 09 94: u32 duel number, u32 my entity, u8 state, u16, name (length-prefixed), u16, name.
+    private static DuelStatusMessage? ParseDuelStatus(ReadOnlySpan<byte> m)
+    {
+        var r = new ByteReader(m, 2);
+        r.UInt32();
+        uint me = r.UInt32();
+        byte state = r.Byte();
+        r.UInt16();
+        string first = r.String(64);
+        r.UInt16();
+        string second = r.String(64);
+        return state is 2 or 3 && first.Length > 0 && second.Length > 0 ? new DuelStatusMessage(me, state, first, second) : null;
     }
 
     // 0B 94: u32 my entity, 02, u32 winner entity, u32 loser entity, winner name, loser name (length-prefixed).

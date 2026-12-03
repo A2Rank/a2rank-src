@@ -521,7 +521,7 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="BossTone" Tag="boss" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="알림은 표시창 위에 5초간 뜨고 소리가 한 번 납니다. 같은 시각의 알림은 하나로 합쳐집니다. 표시창을 숨기면 트레이 알림으로 나옵니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내 알림음은 부가기능 탭에서 넣습니다. 알림은 표시창 위에 5초간 뜨고 소리가 한 번 납니다. 같은 시각의 알림은 하나로 합쳐집니다. 표시창을 숨기면 트레이 알림으로 나옵니다." />
                             <Button Content="알림 시험" Click="OnBossTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
 
                             <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,8" />
@@ -633,7 +633,8 @@
                                 <CheckBox x:Name="TargetBuffBinggap" Content="빙설의 갑주" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
                                 <CheckBox x:Name="TargetBuffDaeyeok" Content="명령: 대역" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
                                 <CheckBox x:Name="TargetBuffGangbo" Content="강철 보호막" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
-                                <CheckBox x:Name="TargetBuffDaejayeon" Content="대자연의 숨결" Click="OnTargetBuffChanged" />
+                                <CheckBox x:Name="TargetBuffDaejayeon" Content="대자연의 숨결" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffGangin" Content="강인함" Click="OnTargetBuffChanged" />
                             </WrapPanel>
                             <DockPanel Margin="24,6,0,0">
                                 <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
@@ -645,8 +646,55 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="TargetBuffTone" Tag="targetBuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 적(다른 종족 플레이어)이 구원(치유성), 근성(검성), 결계의 주문(호법성), 동면·빙설의 갑주·강철 보호막(마도성), 명령: 대역(정령성), 대자연의 숨결(정령성)을 받으면 알립니다. 방어 버프를 켰다는 것을 알리는 것이고, 동면처럼 본인이 중간에 풀 수 있으며 강철 보호막은 60초 동안 걸려 있습니다. 이미 걸려 있는 적을 조준해도 남은 시간이 0.5초 이상이면 울립니다. 같은 구원은 한 번만 울립니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 적(다른 종족 플레이어)이 구원(치유성), 근성(검성), 결계의 주문(호법성), 동면·빙설의 갑주·강철 보호막(마도성), 명령: 대역(정령성), 대자연의 숨결(정령성), 강인함을 받으면 알립니다. 방어 버프를 켰다는 것을 알리는 것이고, 동면처럼 본인이 중간에 풀 수 있으며 강철 보호막은 60초 동안 걸려 있습니다. 이미 걸려 있는 적을 조준해도 남은 시간이 0.5초 이상이면 울립니다. 같은 구원은 한 번만 울립니다." />
                             <Button Content="알림음 듣기" Click="OnTargetBuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- Buff alert ver2: the buff of the enemy I aim at is about to end -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="조준한 상대 버프창" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="TargetBuffBoard" Content="조준한 상대에게 걸린 버프·디버프와 남은 시간을 작은 창에 세로 목록으로 보여 주기" Click="OnTargetBuffBoardChanged" />
+                            <WrapPanel x:Name="TargetBuffBoardList" Margin="24,6,0,0" />
+                            <CheckBox x:Name="BuffBoardDebuffs" Content="디버프도 보여 주기 (빨간색, 아래에서 고른 것)" Click="OnTargetBuffBoardChanged" Margin="24,8,0,0" />
+                            <StackPanel x:Name="BuffBoardDebuffPanel" Margin="24,4,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="24,6,0,0">
+                                <Button Content="디버프 모두 켜기" Click="OnBuffBoardDebuffAll" Tag="1" Margin="0,0,8,0" />
+                                <Button Content="디버프 모두 끄기" Click="OnBuffBoardDebuffAll" Tag="0" />
+                            </StackPanel>
+                            <DockPanel Margin="24,8,0,0">
+                                <TextBlock Text="순서" Width="70" VerticalAlignment="Center" />
+                                <ComboBox x:Name="BuffBoardOrder" Width="260" HorizontalAlignment="Left" SelectionChanged="OnBuffBoardOrderChanged">
+                                    <ComboBoxItem Content="남은 시간이 짧은 것이 위" />
+                                    <ComboBoxItem Content="걸린 순서 (먼저 걸린 것이 위, 위치가 잘 안 바뀜)" />
+                                </ComboBox>
+                            </DockPanel>
+                            <DockPanel Margin="24,8,0,0">
+                                <TextBlock Text="글자 크기" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BuffBoardFontText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="BuffBoardFontSlider" Minimum="8" Maximum="24" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnBuffBoardFontSize" />
+                            </DockPanel>
+                            <CheckBox x:Name="BuffBoardAlwaysThrough" Content="'메인창만 마우스 통과'를 켜 놓아도 이 창은 마우스가 통과" Click="OnTargetBuffBoardChanged" Margin="24,8,0,0" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="위에서 고른 버프를 조준한 적(다른 종족 플레이어)이 갖고 있으면 (시작 알림의 목록과는 따로 고릅니다, 청록색). 디버프는 상대편이 건 것을 이름을 아는 만큼 빨간색으로 같이 보여 줍니다 이름과 남은 시간을 줄어드는 막대로 보여 줍니다. 창은 끌어서 옮기고, 끄려면 이 체크를 풀면 됩니다. 걸릴 때 알려 주는 지속시간으로 계산하므로 동면 말고 중간에 풀리는 버프는 실제와 다를 수 있습니다. 위 알림들과 따로 켜고 끕니다." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="고독의 투기장" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="ArenaAutoInfo" Content="투기장에서 상대와 매칭되면 상대의 캐릭터 정보(NC 정보실)를 자동으로 띄우기" Click="OnArenaAutoInfoChanged" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="상대의 정보가 도착하는 즉시 이름과 서버로 게임사 캐릭터 정보실(aion2.plaync.com)에서 장비를 찾아 창으로 보여 줍니다. 한 판에 한 번만 띄우고, 게임에서 키보드를 가져가지 않습니다. 켜 두면 투기장 상대의 이름과 서버가 자동으로 그 사이트로 전송됩니다. 기본은 꺼짐입니다." />
+                        </StackPanel>
+                    </Border>
+                    <!-- Alert sounds the user adds: they follow the built-in ones in the "알림음" list of every alert -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="내 알림음" Style="{StaticResource Section}" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="WAV나 MP3 파일을 넣으면 모든 알림의 &quot;알림음&quot; 목록 끝에 11번, 12번... 으로 나옵니다. 파일은 1MB까지, 소리는 처음 3초만 납니다. 넣은 파일은 이 PC의 앱 폴더에 복사되니 원본을 지워도 됩니다. 지우면 그 소리를 쓰던 알림은 처음 소리로 돌아갑니다." />
+                            <StackPanel x:Name="CustomSoundList" Margin="0,6,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button x:Name="AddSoundButton" Content="파일 추가..." Click="OnAddSound" />
+                                <TextBlock x:Name="AddSoundNote" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                         </StackPanel>

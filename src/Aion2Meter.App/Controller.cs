@@ -27,6 +27,7 @@ public sealed class Controller : IDisposable
     private readonly OverlayWindow _overlay;
     private readonly KillListWindow _killList;
     private readonly LiveCombatWindow _live;
+    private readonly BuffBoardWindow _buffBoard = new();
     private readonly ReleaseWindow _release;
     private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon? _tray;
@@ -131,6 +132,11 @@ public sealed class Controller : IDisposable
             (_live.Width, _live.Height) = (330, 380);
             if (Settings.ShowLive) ToggleLive(); else SaveSettings();
         };
+        _buffBoard.Dragged += () =>
+        {
+            (Settings.BuffBoardLeft, Settings.BuffBoardTop) = (_buffBoard.Left, _buffBoard.Top);
+            SaveSettings();
+        };
         _killList.Dragged += () =>
         {
             Settings.KillListDocked = false;
@@ -162,6 +168,7 @@ public sealed class Controller : IDisposable
         WindowPrefs.KillsByAbyss = Settings.KillListByAbyss;
         ApplyPanelOpacity();
         HookCharacterInfoPlace();
+        BossSound.CustomFile = id => Settings.CustomSounds.FirstOrDefault(x => x.Id == id) is { } sound ? Path.Combine(SoundsFolder, sound.File) : null;
         _overlay.Show();
         ApplyTopmost();
         ApplyPerformance();
@@ -267,6 +274,9 @@ public sealed class Controller : IDisposable
     /// <summary>The kill list and the live fight window let the mouse through too (click-through is on and not set to the main window only).</summary>
     private bool ThroughOthers => _passthrough && !Settings.PassthroughMainOnly;
 
+    /// <summary>The buff list window lets the mouse through: as the other windows do, and also when click-through is set to the main window only if its own exception is ticked.</summary>
+    private bool BoardThrough => _passthrough && (!Settings.PassthroughMainOnly || Settings.BuffBoardAlwaysThrough);
+
     public void SetPassthrough(bool on)
     {
         _passthrough = on;
@@ -275,6 +285,7 @@ public sealed class Controller : IDisposable
         _overlay.SetPassthrough(on);
         Native.SetClickThrough(_killList, ThroughOthers);
         Native.SetClickThrough(_live, ThroughOthers);
+        Native.SetClickThrough(_buffBoard, BoardThrough);
         if (on && _overlay.IsVisible)
         {
             _release.Place(_overlay.PassButtonBounds);
@@ -721,6 +732,19 @@ public sealed class Controller : IDisposable
     }
 
     private DateTimeOffset _lastAimedInfo;
+    private string? _arenaInfoFor;
+
+    /// <summary>The 고독의 투기장 opponent (his identity arrives right after the round starts): his character info opens once per match, without taking the keyboard from the game.</summary>
+    private void AutoArenaInfo(GameMessage message)
+    {
+        if (!Session.Matcher.InArena) { _arenaInfoFor = null; return; }
+        if (message is ArenaResultMessage) { _arenaInfoFor = null; return; }
+        if (!Settings.ArenaAutoInfo || message is not IdentityMessage { Name.Length: > 0 } im) return;
+        if (!Entities.IsPlayer(im.Entity) || im.Entity == Session.Matcher.SelfEntity || im.Name == Session.Matcher.SelfName || im.Name == _arenaInfoFor) return;
+        _arenaInfoFor = im.Name;
+        _lastAimedInfo = DateTimeOffset.UtcNow;
+        CharacterInfoWindow.Show(im.Name, im.Server, null, activate: false);
+    }
 
     /// <summary>
     /// The hotkey: the character info of the player I aim at (the official search, a few small requests; what was read lately is shown again at once), or closes it when it already shows that one.
@@ -796,6 +820,7 @@ public sealed class Controller : IDisposable
         ApplyTopmost();
         Native.SetClickThrough(_killList, ThroughOthers);
         Native.SetClickThrough(_live, ThroughOthers);
+        Native.SetClickThrough(_buffBoard, BoardThrough);
         ApplyPanelOpacity();
         CheckGameFocus();
         ApplyPerformance();
@@ -849,8 +874,9 @@ public sealed class Controller : IDisposable
             try
             {
                 Session.Handle(e);
+                if (e is MessageEvent { Message: var arenaMessage }) AutoArenaInfo(arenaMessage);
                 if (Settings.SelfBuffAlert && e is MessageEvent { Message: var selfBuffMessage } && _buffs.ObserveSelf(selfBuffMessage, Session.Matcher.SelfEntity, e.Time) is { } ownBuff) OnSelfBuff(ownBuff);
-                if (Settings.TargetBuffAlert && e is MessageEvent { Message: var buffMessage } && _buffs.Observe(buffMessage, _targets.Aimed, e.Time, Session.Matcher.IsEnemy) is { } buff) OnTargetBuff(buff);
+                if ((Settings.TargetBuffAlert || Settings.TargetBuffBoard) && e is MessageEvent { Message: var buffMessage } && _buffs.Observe(buffMessage, _targets.Aimed, e.Time, Session.Matcher.IsEnemy) is { } buff) OnTargetBuff(buff);
                 if (e is MessageEvent { Message: var message } && _debuffs.Observe(message, Session.Matcher.SelfEntity, e.Time, Session.Matcher.IsEnemy, Settings.TargetDebuffAlert ? _targets.Aimed : (uint?)null, n => Settings.TargetDebuffNames.Contains(n)) is { } debuff) OnDebuff(debuff, _debuffs.LastOnMe);
             }
             catch (Exception ex)
@@ -858,6 +884,7 @@ public sealed class Controller : IDisposable
                 Log.Write("event: " + ex);
             }
         }
+        UpdateBuffBoard();
         long handledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Perf.Note("handling events", began, 30, handled);
         if (_dirty && Environment.TickCount64 - _refreshedAt >= RefreshGapMs) { _refreshedAt = Environment.TickCount64; Refresh(); }   // a crowd keeps it dirty all the time: at most one redraw per gap
@@ -940,6 +967,7 @@ public sealed class Controller : IDisposable
                 _live.Show();
             }
             Native.SetClickThrough(_live, ThroughOthers);
+            Native.SetClickThrough(_buffBoard, BoardThrough);
             Refresh(force: true);
         }
         else _live.Hide();
@@ -1127,6 +1155,47 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
+    public void SetArenaAutoInfo(bool enabled)
+    {
+        Settings.ArenaAutoInfo = enabled;
+        SaveSettings();
+    }
+
+    public void SetBuffBoardFontSize(double size)
+    {
+        Settings.BuffBoardFontSize = Math.Clamp(size, 8, 24);
+        SaveSettings();
+    }
+
+    public void SetTargetBuffBoard(bool enabled, string[] names, bool alwaysThrough, bool debuffs, string[] debuffNames, int order)
+    {
+        (Settings.TargetBuffBoard, Settings.TargetBuffBoardNames, Settings.BuffBoardAlwaysThrough, Settings.BuffBoardDebuffs, Settings.BuffBoardDebuffNames, Settings.BuffBoardOrder) = (enabled, names, alwaysThrough, debuffs, debuffNames, order);
+        Native.SetClickThrough(_buffBoard, BoardThrough);
+        SaveSettings();
+        UpdateBuffBoard();
+    }
+
+    /// <summary>The list window of the aimed enemy's buffs (ver2): shown while the setting is on, redrawn every 100 ms.</summary>
+    private void UpdateBuffBoard()
+    {
+        if (!Settings.TargetBuffBoard || !ShowOverlays) { if (_buffBoard.IsVisible) _buffBoard.Hide(); return; }
+        if (!_buffBoard.IsVisible)
+        {
+            var area = SystemParameters.WorkArea;
+            _buffBoard.Left = Settings.BuffBoardLeft ?? Math.Min(area.Right - _buffBoard.Width, _overlay.Left + _overlay.Width + 6);   // by default next to the main window, on its right
+            _buffBoard.Top = Settings.BuffBoardTop ?? Math.Max(area.Top, _overlay.Top);
+            _buffBoard.Show();
+            Native.SetClickThrough(_buffBoard, BoardThrough);
+        }
+        var now = DateTimeOffset.Now;
+        var lines = _buffs.Snapshot(_targets.Aimed, now, Session.Matcher.IsEnemy, Settings.TargetBuffBoardNames).Select(x => (x.Name, x.Left, x.Total, false)).ToList();
+        if (Settings.BuffBoardDebuffs) lines.AddRange(_debuffs.Snapshot(_targets.Aimed, now).Where(x => Settings.BuffBoardDebuffNames.Contains(x.Name) || !DebuffWatcher.CommonNames.Contains(x.Name)).Select(x => (x.Name, x.Left, x.Total, true)));
+        bool landed = Settings.BuffBoardOrder == 1;   // debuffs on top, buffs below; in each the shortest first, or the oldest first (it does not move while others come and go)
+        lines = [.. lines.OrderBy(x => x.Item4 ? 0 : 1).ThenBy(x => landed ? x.Left - x.Total : x.Left).ThenBy(x => x.Name, StringComparer.Ordinal)];
+        _buffBoard.TextSize = Settings.BuffBoardFontSize;
+        _buffBoard.Display(lines);
+    }
+
     public void SetTargetBuffVolume(int volume)
     {
         Settings.TargetBuffVolume = Math.Clamp(volume, 0, 100);
@@ -1136,7 +1205,9 @@ public sealed class Controller : IDisposable
     /// <summary>A sound was chosen for an alert (<paramref name="alert"/>: boss, target, debuff, targetDebuff, targetBuff): kept, and played once at its volume.</summary>
     public void SetTone(string alert, int tone)
     {
-        tone = Math.Clamp(tone, 0, AlertTone.ToneNames.Length - 1);
+        tone = tone >= AlertTone.CustomBase
+            ? (Settings.CustomSounds.Any(x => x.Id == tone - AlertTone.CustomBase) ? tone : 0)
+            : Math.Clamp(tone, 0, AlertTone.ToneNames.Length - 1);
         switch (alert)
         {
             case "boss": Settings.BossTone = tone; BossSound.PlayTone(tone, Settings.BossVolume); break;
@@ -1149,6 +1220,81 @@ public sealed class Controller : IDisposable
         }
         SaveSettings();
     }
+
+    // ---- alert sounds the user adds (settings, 부가기능 > 내 알림음)
+
+    public const int MaxCustomSounds = 10;
+    private const long MaxSoundBytes = 1 << 20;
+
+    private static string SoundsFolder => Path.Combine(Paths.Root, "sounds");
+
+    /// <summary>Copies a WAV or MP3 file into the data folder and adds it to the sounds every alert can choose.</summary>
+    /// <returns>null when added, otherwise why not.</returns>
+    public string? AddCustomSound(string path)
+    {
+        try
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext is not (".wav" or ".mp3")) return "WAV나 MP3 파일만 넣을 수 있습니다.";
+            if (Settings.CustomSounds.Count >= MaxCustomSounds) return $"알림음은 {MaxCustomSounds}개까지 넣을 수 있습니다. 하나를 지우고 다시 넣어 주세요.";
+            var info = new FileInfo(path);
+            if (!info.Exists) return "파일을 찾을 수 없습니다.";
+            if (info.Length > MaxSoundBytes) return "파일이 너무 큽니다 (1MB까지). 짧은 소리로 줄여서 넣어 주세요.";
+            int id = Settings.CustomSounds.Count == 0 ? 1 : Settings.CustomSounds.Max(x => x.Id) + 1;
+            Directory.CreateDirectory(SoundsFolder);
+            string file = id + ext;
+            File.Copy(path, Path.Combine(SoundsFolder, file), overwrite: true);
+            Settings.CustomSounds.Add(new CustomSound { Id = id, Name = UniqueSoundName(Path.GetFileNameWithoutExtension(path), id), File = file });
+            SaveSettings();
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write("sound add: " + e.Message);
+            return "파일을 복사하지 못했습니다: " + e.Message;
+        }
+    }
+
+    /// <summary>The name for the list: not empty, cut when long, and not the same as another sound's (" (2)" ...).</summary>
+    private string UniqueSoundName(string wanted, int forId)
+    {
+        string name = wanted.Trim();
+        if (name.Length == 0) name = "내 알림음";
+        if (name.Length > 30) name = name[..30];
+        string candidate = name;
+        for (int n = 2; Settings.CustomSounds.Any(x => x.Id != forId && x.Name == candidate); n++) candidate = $"{name} ({n})";
+        return candidate;
+    }
+
+    /// <returns>The name as kept.</returns>
+    public string RenameCustomSound(int id, string name)
+    {
+        var sound = Settings.CustomSounds.FirstOrDefault(x => x.Id == id);
+        if (sound is null) return name;
+        sound.Name = UniqueSoundName(name.Length == 0 ? sound.Name : name, id);
+        SaveSettings();
+        return sound.Name;
+    }
+
+    /// <summary>Removes a sound; the alerts that had it get their first sound back.</summary>
+    public void RemoveCustomSound(int id)
+    {
+        var sound = Settings.CustomSounds.FirstOrDefault(x => x.Id == id);
+        if (sound is null) return;
+        Settings.CustomSounds.Remove(sound);
+        try { File.Delete(Path.Combine(SoundsFolder, sound.File)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("sound remove: " + e.Message); }
+        int tone = AlertTone.CustomBase + id;
+        if (Settings.BossTone == tone) Settings.BossTone = 0;
+        if (Settings.TargetTone == tone) Settings.TargetTone = 1;
+        if (Settings.DebuffTone == tone) Settings.DebuffTone = 2;
+        if (Settings.TargetDebuffTone == tone) Settings.TargetDebuffTone = 3;
+        if (Settings.TargetBuffTone == tone) Settings.TargetBuffTone = 4;
+        if (Settings.SelfBuffTone == tone) Settings.SelfBuffTone = 8;
+        SaveSettings();
+    }
+
+    public void PlayCustomPreview(int id) => BossSound.PlayTone(AlertTone.CustomBase + id, 60);
 
     public void PlayTargetBuffPreview() => BossSound.PlayTone(Settings.TargetBuffTone, Settings.TargetBuffVolume);
 
