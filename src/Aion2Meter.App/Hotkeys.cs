@@ -3,18 +3,19 @@
 namespace Aion2Meter.App;
 
 /// <summary>What a global shortcut does.</summary>
-public enum HotkeyAction { Overlay, Passthrough, KillList, Live, AimedInfo }
+public enum HotkeyAction { Overlay, Passthrough, KillList, Live, AimedInfo, Compact }
 
 public static class HotkeyActions
 {
-    public static readonly HotkeyAction[] All = [HotkeyAction.Overlay, HotkeyAction.Passthrough, HotkeyAction.KillList, HotkeyAction.Live, HotkeyAction.AimedInfo];
+    public static readonly HotkeyAction[] All = [HotkeyAction.Overlay, HotkeyAction.Passthrough, HotkeyAction.KillList, HotkeyAction.Live, HotkeyAction.AimedInfo, HotkeyAction.Compact];
 
     public static string Label(HotkeyAction a) => a switch
     {
-        HotkeyAction.Overlay => "표시창 보이기/숨기기",
+        HotkeyAction.Overlay => "메인창 보이기/숨기기",
         HotkeyAction.Passthrough => "마우스 통과 켜기/끄기",
         HotkeyAction.Live => "실시간 전투 창 보이기/숨기기",
         HotkeyAction.AimedInfo => "조준한 상대의 캐릭터 정보 보기/닫기",
+        HotkeyAction.Compact => "메인창에 랭킹 포인트 미터만 보기/전체 보기",
         _ => "처치 명단 보이기/숨기기",
     };
 
@@ -24,6 +25,7 @@ public static class HotkeyActions
         HotkeyAction.Passthrough => "Ctrl+Alt+P",
         HotkeyAction.Live => "Ctrl+Alt+K",
         HotkeyAction.AimedInfo => "Ctrl+Alt+I",
+        HotkeyAction.Compact => "Ctrl+Alt+M",
         _ => "Ctrl+Alt+L",
     };
 }

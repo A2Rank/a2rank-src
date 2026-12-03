@@ -125,7 +125,7 @@ internal sealed class GainLossChart : PeriodChart
         Background(dc);
         var data = Data;
         var faint = Res("FaintBrush");
-        var line = new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), 1);
+        var line = new Pen(new SolidColorBrush(Theme.Tint(0x40)), 1);
         if (data.Count == 0) return;
         long maxGain = Math.Max(1, data.Max(d => d.Gain)), maxLoss = data.Max(d => d.Loss);
         double range = maxGain + maxLoss, plotH = PlotHeight, zeroY = TopMargin + maxGain / range * plotH;
@@ -171,7 +171,7 @@ internal sealed class TotalChart : PeriodChart
         double Right(int i) => LeftMargin + Slot * (i + 1);   // where it ends
 
         PickedBand(dc);
-        var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)), 1);
+        var grid = new Pen(new SolidColorBrush(Theme.Tint(0x24)), 1);
         dc.DrawLine(grid, new Point(LeftMargin, TopMargin), new Point(ActualWidth - RightMargin, TopMargin));
         dc.DrawLine(grid, new Point(LeftMargin, bottom), new Point(ActualWidth - RightMargin, bottom));
         Text(dc, hi.ToString("N0"), LeftMargin - 6, TopMargin - 2, faint, 9.5, TextAlignment.Right);
@@ -222,7 +222,7 @@ internal sealed class RankChart : PeriodChart
         double plotH = PlotHeight, top = TopMargin + 14;   // (the top line of the plot holds the legend)
         double span = Math.Max(1, plotH - 14);
         PickedBand(dc);
-        var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)), 1);
+        var grid = new Pen(new SolidColorBrush(Theme.Tint(0x24)), 1);
         dc.DrawLine(grid, new Point(LeftMargin, TopMargin + plotH), new Point(ActualWidth - RightMargin, TopMargin + plotH));
         double legend = LeftMargin;
         foreach (var (label, brush, pick) in new (string, Brush, Func<Period, int?>)[] { ("ALL", Res("AccentBrush"), p => p.AllRank), ("직업", Res("WaitBrush"), p => p.ClassRank) })

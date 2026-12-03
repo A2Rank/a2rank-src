@@ -23,4 +23,5 @@ public static class PlayerClass
 }
 
 /// <summary>The player the target marker is on now, with the class that was learned when they came into view (0 = unknown).</summary>
-public sealed record TargetedPlayer(int ClassCode, string Name, uint Id = 0);
+/// <summary>A player I aim at: the class, the name when known, the number in the target message, and the server and race from the identity message (0 when not known).</summary>
+public sealed record TargetedPlayer(int ClassCode, string Name, uint Id = 0, int Server = 0, int Race = 0);

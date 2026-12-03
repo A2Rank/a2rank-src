@@ -4,12 +4,12 @@
         Title="처치 자세히" Width="720" Height="520" MinWidth="560" MinHeight="260"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResizeWithGrip"
         Topmost="True" ShowInTaskbar="False"
-        FontFamily="Malgun Gothic" FontSize="12" Foreground="{StaticResource TextBrush}">
+        FontFamily="Malgun Gothic" FontSize="12" Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
         <Style x:Key="Cell" TargetType="TextBlock">
             <Setter Property="FontSize" Value="10.5" />
             <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
         <Style x:Key="HeadCell" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="FontSize" Value="9.5" />
@@ -17,12 +17,12 @@
         </Style>
         <!-- One skill as a card: name and total damage with its share, a share bar, how its hits landed (share of the skill's hits), uses and sizes -->
         <DataTemplate x:Key="SkillLineTemplate">
-            <Border Background="#0DFFFFFF" CornerRadius="6" Padding="9,5,9,6" Margin="0,0,0,5">
+            <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="9,5,9,6" Margin="0,0,0,5">
                 <StackPanel>
                     <Grid>
                         <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,170,0" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <TextBlock Text="{Binding Total}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock Text="{Binding Total}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                             <TextBlock Text="{Binding Share}" FontSize="11.5" Margin="8,0,0,0" MinWidth="40" TextAlignment="Right" />
                         </StackPanel>
                     </Grid>
@@ -34,7 +34,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,11,1">
-                                    <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{StaticResource FaintBrush}" />
+                                    <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{DynamicResource FaintBrush}" />
                                     <TextBlock Text="{Binding Value}" FontSize="10.5" FontWeight="SemiBold" Margin="3,0,0,0" />
                                 </StackPanel>
                             </DataTemplate>
@@ -48,17 +48,17 @@
         <!-- One attacker before a death: name and amount, their top skills below -->
         <!-- An expander without the system look: the header is the whole line, a small arrow shows whether it is open -->
         <Style x:Key="AttackerExpander" TargetType="Expander">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
                         <StackPanel>
-                            <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Focusable="False" Cursor="Hand" Foreground="{StaticResource TextBrush}">
+                            <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Focusable="False" Cursor="Hand" Foreground="{DynamicResource TextBrush}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border Background="Transparent" Padding="0,2">
                                             <DockPanel>
-                                                <TextBlock x:Name="Arrow" DockPanel.Dock="Left" Text="&#x25B8;" Width="14" FontSize="11" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                                                <TextBlock x:Name="Arrow" DockPanel.Dock="Left" Text="&#x25B8;" Width="14" FontSize="11" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
                                                 <ContentPresenter />
                                             </DockPanel>
                                         </Border>
@@ -100,7 +100,7 @@
 
         <!-- Left list of the single kills: plain lines, the chosen one lit -->
         <Style x:Key="EntryItem" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Padding" Value="8,5" />
             <Setter Property="Margin" Value="0,1" />
             <Setter Property="Template">
@@ -111,10 +111,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#14FFFFFF" />
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource TileBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{StaticResource TileBrush}" />
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource TileBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -128,7 +128,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{StaticResource PanelBaseBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8,12,12">
+    <Border Background="{DynamicResource PanelBaseBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8,12,12">
         <DockPanel>
             <!-- Title bar: drag to move -->
             <DockPanel DockPanel.Dock="Top" Background="Transparent" MouseLeftButtonDown="OnTitleDown" MouseMove="OnTitleMove" MouseLeftButtonUp="OnTitleUp">
@@ -139,28 +139,28 @@
 
             <!-- Totals -->
             <UniformGrid x:Name="Tiles" DockPanel.Dock="Top" Columns="4" Margin="-3,8,-3,4">
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
                     <StackPanel>
                         <TextBlock x:Name="TileOneLabel" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="TileOne" FontSize="13" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
                     <StackPanel>
                         <TextBlock Text="준 피해" Style="{StaticResource Caption}" />
-                        <TextBlock x:Name="TileDealt" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock x:Name="TileDealt" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
                     <StackPanel>
                         <TextBlock Text="받은 피해" Style="{StaticResource Caption}" />
-                        <TextBlock x:Name="TileReceived" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource LossBrush}" />
+                        <TextBlock x:Name="TileReceived" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LossBrush}" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="8,4" Margin="3">
                     <StackPanel>
                         <TextBlock Text="받은 회복" Style="{StaticResource Caption}" />
-                        <TextBlock x:Name="TileHealed" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource GainBrush}" />
+                        <TextBlock x:Name="TileHealed" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource GainBrush}" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -192,15 +192,15 @@
                     <StackPanel x:Name="Detail" Margin="0,0,6,0">
                         <TextBlock x:Name="NoDamage" Text="이 기록에는 피해 정보가 없습니다 (이름 확인 전이거나 전투를 보지 못한 경우)."
                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
-                        <TextBlock x:Name="DealtHeader" Text="준 피해 (내 스킬별)" Style="{StaticResource SectionLabel}" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock x:Name="DealtHeader" Text="준 피해 (내 스킬별)" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource AccentBrush}" />
                         <TextBlock x:Name="DealtHow" Style="{StaticResource Caption}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,3" />
                         <ItemsControl x:Name="DealtLines" ItemTemplate="{StaticResource SkillLineTemplate}" />
-                        <TextBlock x:Name="ReceivedHeader" Text="받은 피해 (상대 스킬별)" Style="{StaticResource SectionLabel}" Foreground="{StaticResource LossBrush}" />
+                        <TextBlock x:Name="ReceivedHeader" Text="받은 피해 (상대 스킬별)" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource LossBrush}" />
                         <TextBlock x:Name="ReceivedHow" Style="{StaticResource Caption}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,3" />
                         <ItemsControl x:Name="ReceivedLines" ItemTemplate="{StaticResource SkillLineTemplate}" />
-                        <TextBlock x:Name="HealedHeader" Text="받은 회복 (스킬별)" Style="{StaticResource SectionLabel}" Foreground="{StaticResource GainBrush}" />
+                        <TextBlock x:Name="HealedHeader" Text="받은 회복 (스킬별)" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource GainBrush}" />
                         <ItemsControl x:Name="HealedLines" ItemTemplate="{StaticResource SkillLineTemplate}" />
-                        <TextBlock x:Name="AttackerHeader" Text="사망 직전 30초 동안 받은 피해 (공격자별, 눌러서 펼치기)" Style="{StaticResource SectionLabel}" Foreground="{StaticResource LossBrush}" />
+                        <TextBlock x:Name="AttackerHeader" Text="사망 직전 30초 동안 받은 피해 (공격자별, 눌러서 펼치기)" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource LossBrush}" />
                         <ItemsControl x:Name="AttackerLines" ItemTemplate="{StaticResource AttackerLineTemplate}" />
                     </StackPanel>
                 </ScrollViewer>

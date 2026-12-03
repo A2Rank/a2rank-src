@@ -75,6 +75,7 @@ public sealed class Controller : IDisposable
             }
             Perf.Note("capture callback", began, 20, events.Count);
         };
+        Theme.Apply(Settings.Theme);
         _overlay = new OverlayWindow(this);
         // (a size as big as the screen is what a snap to full screen left in the settings of earlier versions: not used)
         var screen = SystemParameters.WorkArea;
@@ -166,6 +167,8 @@ public sealed class Controller : IDisposable
         WindowPrefs.AlwaysOnTop = Settings.AlwaysOnTop;
         WindowPrefs.AbyssInRecords = Settings.AbyssInRecords;
         WindowPrefs.KillsByAbyss = Settings.KillListByAbyss;
+        ApplyPanelOpacity();
+        Theme.Apply(Settings.Theme);
         ApplyPanelOpacity();
         HookCharacterInfoPlace();
         BossSound.CustomFile = id => Settings.CustomSounds.FirstOrDefault(x => x.Id == id) is { } sound ? Path.Combine(SoundsFolder, sound.File) : null;
@@ -383,6 +386,77 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
+    /// <summary>Makes a copy of the picture for the background of the main window (at most 1000 pixels on the long side, as a png in the data folder). Null when it worked, else the reason.</summary>
+    public string? SetBackgroundImage(string source)
+    {
+        try
+        {
+            var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(new Uri(source), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.None);
+            int w = decoder.Frames[0].PixelWidth, h = decoder.Frames[0].PixelHeight;
+            var image = new System.Windows.Media.Imaging.BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri(source);
+            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            if (Math.Max(w, h) > 1000) { if (w >= h) image.DecodePixelWidth = 1000; else image.DecodePixelHeight = 1000; }
+            image.EndInit();
+            image.Freeze();
+            string file = "background-" + DateTime.Now.Ticks + ".png";
+            Directory.CreateDirectory(Paths.Root);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using (var stream = File.Create(Path.Combine(Paths.Root, file))) encoder.Save(stream);
+            ClearBackgroundFile();
+            Settings.BackgroundImage = file;
+            (Settings.BackgroundX, Settings.BackgroundY, Settings.BackgroundZoom) = (0.5, 0.5, 1);
+            SaveSettings();
+            ApplyPanelOpacity();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("background image: " + ex.Message);
+            return "이미지를 읽지 못했습니다 (png, jpg, webp 파일인지 확인하세요).";
+        }
+    }
+
+    public void ClearBackgroundImage()
+    {
+        ClearBackgroundFile();
+        Settings.BackgroundImage = null;
+        SaveSettings();
+        ApplyPanelOpacity();
+    }
+
+    private void ClearBackgroundFile()
+    {
+        if (Settings.BackgroundImage is not { Length: > 0 } old) return;
+        try { File.Delete(Path.Combine(Paths.Root, old)); }
+        catch (Exception ex) { Log.Write("background image delete: " + ex.Message); }
+    }
+
+    public void SetBackgroundView(double x, double y, double zoom)
+    {
+        (Settings.BackgroundX, Settings.BackgroundY, Settings.BackgroundZoom) = (Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1), Math.Clamp(zoom, 0.3, 3));
+        SaveSettings();
+        ApplyPanelOpacity();
+    }
+
+    public void SetBackgroundDim(double dim)
+    {
+        Settings.BackgroundImageDim = Math.Clamp(dim, 0, 0.95);
+        SaveSettings();
+        ApplyPanelOpacity();
+    }
+
+    public void SetTheme(string name)
+    {
+        Settings.Theme = name;
+        Theme.Apply(name);
+        ApplyPanelOpacity();
+        SaveSettings();
+        Refresh(force: true);
+    }
+
     private void ApplyPanelOpacity()
     {
         var color = ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource("PanelBaseBrush")).Color;
@@ -390,6 +464,9 @@ public sealed class Controller : IDisposable
         double killList = (ThroughOthers ? Settings.KillListPassthroughOpacity : Settings.KillListOpacity) ?? (Settings.PassthroughMainOnly ? Settings.PanelOpacity : overlay);
         Application.Current.Resources["PanelBrush"] = PanelBrush(color, overlay);
         Application.Current.Resources["KillListPanelBrush"] = PanelBrush(color, killList);
+        // the buff board: like the live window, but while it lets the mouse through it takes the opacity of the main window (only the background: the writing stays clear)
+        Application.Current.Resources["BuffBoardPanelBrush"] = PanelBrush(color, BoardThrough ? overlay : (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
+        _overlay.SetBackground(Settings.BackgroundImage is { Length: > 0 } bg ? Path.Combine(Paths.Root, bg) : null, Settings.BackgroundImageDim, overlay, Settings.BackgroundX, Settings.BackgroundY, Settings.BackgroundZoom);
         Application.Current.Resources["LivePanelBrush"] = PanelBrush(color, (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
     }
 
@@ -1022,6 +1099,13 @@ public sealed class Controller : IDisposable
         return due;
     }
 
+    public void SetOverlayCompact(bool compact)
+    {
+        Settings.OverlayCompact = compact;
+        SaveSettings();
+        Refresh();
+    }
+
     public void SetShowNextEvent(bool show)
     {
         Settings.ShowNextEvent = show;
@@ -1091,6 +1175,12 @@ public sealed class Controller : IDisposable
         if (Settings.TargetAlert && who.ClassCode == 0 && who.Id <= ushort.MaxValue)   // (monsters have bigger numbers: not worth a line)
             Log.Write($"target alert: class unknown for {who.Id} (identity messages seen {_targets.Identities}, biggest number {_targets.MaxSeen}, targets {_targets.Targets})");
         if (!Settings.TargetAlert || who.ClassCode == 0 || !Settings.TargetClasses.Contains(who.ClassCode)) return;
+        var matcher = Session.Matcher;
+        if (!matcher.InArena && who.Server != 0 && who.Server == matcher.SelfServer)
+        {
+            Log.Write($"target alert skipped: {PlayerClass.Name(who.ClassCode)} ({who.Id}) is of my server");
+            return;
+        }
         Log.Write($"target alert: {PlayerClass.Name(who.ClassCode)} ({who.Id})");
         BossSound.PlayTone(Settings.TargetTone, Settings.TargetVolume);
     }
@@ -1171,6 +1261,7 @@ public sealed class Controller : IDisposable
     {
         (Settings.TargetBuffBoard, Settings.TargetBuffBoardNames, Settings.BuffBoardAlwaysThrough, Settings.BuffBoardDebuffs, Settings.BuffBoardDebuffNames, Settings.BuffBoardOrder) = (enabled, names, alwaysThrough, debuffs, debuffNames, order);
         Native.SetClickThrough(_buffBoard, BoardThrough);
+        ApplyPanelOpacity();
         SaveSettings();
         UpdateBuffBoard();
     }
@@ -1189,7 +1280,7 @@ public sealed class Controller : IDisposable
         }
         var now = DateTimeOffset.Now;
         var lines = _buffs.Snapshot(_targets.Aimed, now, Session.Matcher.IsEnemy, Settings.TargetBuffBoardNames).Select(x => (x.Name, x.Left, x.Total, false)).ToList();
-        if (Settings.BuffBoardDebuffs) lines.AddRange(_debuffs.Snapshot(_targets.Aimed, now).Where(x => Settings.BuffBoardDebuffNames.Contains(x.Name) || !DebuffWatcher.CommonNames.Contains(x.Name)).Select(x => (x.Name, x.Left, x.Total, true)));
+        if (Settings.BuffBoardDebuffs) lines.AddRange(_debuffs.Snapshot(_targets.Aimed, now).Where(x => Settings.BuffBoardDebuffNames.Contains(x.Name)).Select(x => (x.Name, x.Left, x.Total, true)));
         bool landed = Settings.BuffBoardOrder == 1;   // debuffs on top, buffs below; in each the shortest first, or the oldest first (it does not move while others come and go)
         lines = [.. lines.OrderBy(x => x.Item4 ? 0 : 1).ThenBy(x => landed ? x.Left - x.Total : x.Left).ThenBy(x => x.Name, StringComparer.Ordinal)];
         _buffBoard.TextSize = Settings.BuffBoardFontSize;
@@ -1221,7 +1312,7 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
-    // ---- alert sounds the user adds (settings, 부가기능 > 내 알림음)
+    // ---- alert sounds the user adds (settings, 알림 > 내 알림음)
 
     public const int MaxCustomSounds = 10;
     private const long MaxSoundBytes = 1 << 20;
@@ -1588,6 +1679,9 @@ public sealed class Controller : IDisposable
                 break;
             case HotkeyAction.AimedInfo:
                 ToggleAimedInfo();
+                break;
+            case HotkeyAction.Compact:
+                SetOverlayCompact(!Settings.OverlayCompact);
                 break;
         }
     }

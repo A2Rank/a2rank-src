@@ -48,13 +48,25 @@ public sealed class AppSettings
     public bool BuffBoardAlwaysThrough { get; set; }
     /// <summary>In the 고독의 투기장 the opponent's character info (official search) opens by itself when the opponent shows up.</summary>
     public bool ArenaAutoInfo { get; set; }
+    /// <summary>The main window shows only the rank point meter (this period's points and its time), nothing else.</summary>
+    public bool OverlayCompact { get; set; }
+    /// <summary>The color theme of the windows (a name of <see cref="Theme.All"/>).</summary>
+    /// <summary>The picture behind the main window: the name of the file in the data folder (a copy made by the settings), none when empty.</summary>
+    public string? BackgroundImage { get; set; }
+    /// <summary>How strongly the panel color covers the picture (0 to 0.95), so the writing stays readable.</summary>
+    public double BackgroundImageDim { get; set; } = 0.7;
+    /// <summary>Which part of the picture is shown: 0 to 1 across and down (0.5 is the middle), and the zoom (1 to 3).</summary>
+    public double BackgroundX { get; set; } = 0.5;
+    public double BackgroundY { get; set; } = 0.5;
+    public double BackgroundZoom { get; set; } = 1;
+    public string Theme { get; set; } = Aion2Meter.App.Theme.Default;
     /// <summary>The aimed-target window shows the debuffs on the aimed one too.</summary>
     public bool BuffBoardDebuffs { get; set; }
     /// <summary>The order of the lines of the window (debuffs above buffs either way): 0 = the shortest time left first, 1 = the order they landed (the oldest first).</summary>
     public int BuffBoardOrder { get; set; }
     /// <summary>The size of the names in the window (the window is as wide as the text needs: 11.5 is the usual).</summary>
     public double BuffBoardFontSize { get; set; } = 11.5;
-    /// <summary>Which of the debuffs known by name (<see cref="DebuffWatcher.Catalog"/>) the window shows; one that is not in the catalog is shown whenever debuffs are on.</summary>
+    /// <summary>Which of the debuffs known by name (<see cref="DebuffWatcher.Catalog"/>) the window shows; only the chosen ones are shown.</summary>
     public string[] BuffBoardDebuffNames { get; set; } = [];
     /// <summary>The buffs the list window shows (its own choice, apart from the sound alert's).</summary>
     public string[] TargetBuffBoardNames { get; set; } = [.. BuffWatcher.Names];

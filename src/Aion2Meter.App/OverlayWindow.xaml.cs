@@ -192,12 +192,89 @@ public partial class OverlayWindow : Window
         ShowGoals(s);
         ShowAbyss(s, now);
         ShowNextEvent(s, now);
+        ApplyCompact();
+    }
+
+    /// <summary>Compact (settings, or a double click on the panel): only this period's points and its time and the three buttons at the top right stay; the name, tiles, extra panels and the footer go.</summary>
+    private void ApplyCompact()
+    {
+        var shown = _controller.Settings.OverlayCompact ? Visibility.Collapsed : Visibility.Visible;
+        TilesGrid.Visibility = FooterRow.Visibility = shown;
+        StatusDot.Visibility = CharacterText.Visibility = shown;   // (the three buttons at the top right stay)
+        if (shown == Visibility.Collapsed) PartyChip.Visibility = shown;
+        if (shown == Visibility.Collapsed) GoalPanel.Visibility = AbyssPanel.Visibility = NextEventPanel.Visibility = shown;
+    }
+
+    private double _posX = 0.5, _posY = 0.5, _zoom = 1;
+    private (int W, int H) _pixels;
+
+    private void OnImageLayerSize(object sender, SizeChangedEventArgs e) => UpdateViewbox();
+
+    /// <summary>The part of the picture that shows: it covers the panel (zoom 1) or more, and the position moves the window over it.</summary>
+    private void UpdateViewbox()
+    {
+        double w = ImageLayer.ActualWidth, h = ImageLayer.ActualHeight;
+        if (_backgroundBrush is null || w <= 0 || h <= 0 || _pixels.W <= 0) return;
+        double scale = Math.Max(w / _pixels.W, h / _pixels.H) * _zoom;
+        double vw = w / (_pixels.W * scale), vh = h / (_pixels.H * scale);   // (above 1 when the picture is smaller than the panel: the rest shows the color behind)
+        _backgroundBrush.Viewbox = new Rect((1 - vw) * _posX, (1 - vh) * _posY, vw, vh);
+    }
+
+    private string? _backgroundKey;
+    private ImageBrush? _backgroundBrush;
+
+    /// <summary>The picture behind the panel (settings): the panel color covers it by <paramref name="dim"/>, and the picture itself follows the opacity of the panel (in the pass-through state too). No file: the plain panel.</summary>
+    public void SetBackground(string? path, double dim, double opacity, double x = 0.5, double y = 0.5, double zoom = 1)
+    {
+        (_posX, _posY, _zoom) = (Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1), Math.Clamp(zoom, 0.3, 3));
+        if (path is null || !System.IO.File.Exists(path))
+        {
+            ImageBase.Visibility = ImageLayer.Visibility = ImageDim.Visibility = Visibility.Collapsed;
+            MainPanel.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+            return;
+        }
+        string key = path + System.IO.File.GetLastWriteTimeUtc(path).Ticks;
+        if (key != _backgroundKey || _backgroundBrush is null)
+        {
+            try
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.UriSource = new Uri(path);
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.EndInit();
+                image.Freeze();
+                _backgroundBrush = new ImageBrush(image) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.RelativeToBoundingBox };
+                _pixels = (image.PixelWidth, image.PixelHeight);
+                ImageLayer.SizeChanged -= OnImageLayerSize;
+                ImageLayer.SizeChanged += OnImageLayerSize;
+                _backgroundKey = key;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("background image: " + ex.Message);
+                ImageBase.Visibility = ImageLayer.Visibility = ImageDim.Visibility = Visibility.Collapsed;
+                MainPanel.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+                return;
+            }
+        }
+        var color = ((SolidColorBrush)FindResource("PanelBaseBrush")).Color;
+        color.A = (byte)Math.Round(Math.Clamp(dim, 0, 0.95) * 255);
+        UpdateViewbox();
+        ImageLayer.Background = _backgroundBrush;
+        ImageLayer.Opacity = Math.Clamp(opacity, 0.2, 1);
+        ImageBase.Opacity = Math.Clamp(opacity, 0.2, 1);
+        ImageDim.Background = new SolidColorBrush(color);
+        ImageDim.Opacity = Math.Clamp(opacity, 0.2, 1);
+        ImageBase.Visibility = ImageLayer.Visibility = ImageDim.Visibility = Visibility.Visible;
+        MainPanel.Background = Brushes.Transparent;
     }
 
     private Brush Brush(string key) => (Brush)FindResource(key);
 
     private void OnDrag(object sender, MouseButtonEventArgs e)
     {
+        if (e.ClickCount == 2) { _controller.SetOverlayCompact(!_controller.Settings.OverlayCompact); return; }
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
     }
 

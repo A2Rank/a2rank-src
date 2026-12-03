@@ -5,7 +5,7 @@
         Title="실시간 전투" MinWidth="300" MinHeight="140"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        FontFamily="Malgun Gothic" Foreground="{StaticResource TextBrush}">
+        FontFamily="Malgun Gothic" Foreground="{DynamicResource TextBrush}">
     <!-- every edge and corner resizes (a borderless window has no frame of its own), not only the grip at the bottom right -->
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
@@ -24,7 +24,7 @@
         </Style>
         <!-- One opponent: rank, name (server, class), what I did and what I took, with a bar each (relative to the biggest line) -->
         <DataTemplate x:Key="RowTemplate">
-            <Border Background="#0DFFFFFF" CornerRadius="6" Margin="0,1.5" Padding="8,4,8,5">
+            <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Margin="0,1.5" Padding="8,4,8,5">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -38,14 +38,14 @@
                             <TextBlock Text="{Binding Sub}" Visibility="{Binding SubVis}" Style="{StaticResource Caption}" FontSize="9.5" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Dealt}" Visibility="{Binding DealtVis}" Foreground="{StaticResource AccentBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                            <TextBlock Text="{Binding Received}" Visibility="{Binding ReceivedVis}" Foreground="{StaticResource LossBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding Dealt}" Visibility="{Binding DealtVis}" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding Received}" Visibility="{Binding ReceivedVis}" Foreground="{DynamicResource LossBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
                         </StackPanel>
                     </Grid>
                     <Border Height="3" CornerRadius="1.5" Margin="18,3,0,0" Background="{Binding DealtBar}" />
-                    <TextBlock Text="{Binding DealtRates}" Style="{StaticResource RateLine}" Foreground="{StaticResource AccentBrush}" Margin="18,1,0,0" />
+                    <TextBlock Text="{Binding DealtRates}" Style="{StaticResource RateLine}" Foreground="{DynamicResource AccentBrush}" Margin="18,1,0,0" />
                     <Border Height="3" CornerRadius="1.5" Margin="18,3,0,0" Background="{Binding ReceivedBar}" />
-                    <TextBlock Text="{Binding ReceivedRates}" Style="{StaticResource RateLine}" Foreground="{StaticResource LossBrush}" Margin="18,1,0,0" />
+                    <TextBlock Text="{Binding ReceivedRates}" Style="{StaticResource RateLine}" Foreground="{DynamicResource LossBrush}" Margin="18,1,0,0" />
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -57,7 +57,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource LivePanelBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1"
+    <Border Background="{DynamicResource LivePanelBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1"
             CornerRadius="12" Padding="10,8,10,14"
             PreviewMouseLeftButtonDown="OnPress" PreviewMouseMove="OnMove" PreviewMouseLeftButtonUp="OnRelease">
         <DockPanel>
@@ -71,29 +71,29 @@
                     <TextBlock x:Name="SortDealt" Text="준 피해" Style="{StaticResource SortWord}" ToolTip="내가 준 피해가 큰 순" Tag="1" />
                     <TextBlock x:Name="SortReceived" Text="받은 피해" Style="{StaticResource SortWord}" ToolTip="내가 받은 피해가 큰 순" Tag="2" />
                 </StackPanel>
-                <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource AccentBrush}"
+                <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource AccentBrush}"
                            VerticalAlignment="Center" Margin="0,0,7,0" />
                 <TextBlock Text="실시간 전투" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
 
             <!-- Totals over everyone on the board -->
             <UniformGrid x:Name="Tiles" DockPanel.Dock="Top" Columns="3" Margin="-3,8,-3,0">
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="상대" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="OpponentCount" FontSize="11.5" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
-                <Border x:Name="TileDealt" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border x:Name="TileDealt" Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="준 피해" Style="{StaticResource Caption}" />
-                        <TextBlock x:Name="TotalDealt" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock x:Name="TotalDealt" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                     </StackPanel>
                 </Border>
-                <Border x:Name="TileReceived" Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border x:Name="TileReceived" Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="받은 피해" Style="{StaticResource Caption}" />
-                        <TextBlock x:Name="TotalReceived" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource LossBrush}" />
+                        <TextBlock x:Name="TotalReceived" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LossBrush}" />
                     </StackPanel>
                 </Border>
             </UniformGrid>

@@ -5,11 +5,11 @@
         Title="변경 내역" Width="440" Height="480" MinWidth="340" MinHeight="240"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="False" WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12.5"
-        Foreground="{StaticResource TextBrush}">
+        Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#FF0F141A" />
-            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="18,5" />
             <Setter Property="Cursor" Value="Hand" />
@@ -36,7 +36,7 @@
                     <ColumnDefinition Width="14" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Bullet}" Foreground="{StaticResource AccentBrush}" Margin="0,1,0,0" />
+                <TextBlock Text="{Binding Bullet}" Foreground="{DynamicResource AccentBrush}" Margin="0,1,0,0" />
                 <local:RichText Grid.Column="1" Markup="{Binding Text}" TextWrapping="Wrap" Foreground="{Binding Color}" LineHeight="18" />
             </Grid>
         </DataTemplate>
@@ -45,9 +45,9 @@
         <DataTemplate x:Key="SectionTemplate">
             <StackPanel Margin="0,0,0,14">
                 <DockPanel Margin="0,0,0,5">
-                    <TextBlock Text="{Binding Date}" DockPanel.Dock="Right" Foreground="{StaticResource FaintBrush}" FontSize="10.5" VerticalAlignment="Center" />
-                    <Border Background="{StaticResource AccentBrush}" CornerRadius="9" Padding="9,1" HorizontalAlignment="Left">
-                        <TextBlock Text="{Binding Header}" Foreground="#FF0F141A" FontWeight="Bold" FontSize="11.5" />
+                    <TextBlock Text="{Binding Date}" DockPanel.Dock="Right" Foreground="{DynamicResource FaintBrush}" FontSize="10.5" VerticalAlignment="Center" />
+                    <Border Background="{DynamicResource AccentBrush}" CornerRadius="9" Padding="9,1" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding Header}" Foreground="{DynamicResource OnAccentBrush}" FontWeight="Bold" FontSize="11.5" />
                     </Border>
                 </DockPanel>
                 <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource ItemTemplate}" />
@@ -55,15 +55,15 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Border Background="{StaticResource PanelBaseBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
+    <Border Background="{DynamicResource PanelBaseBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
         <DockPanel>
             <!-- Title bar -->
             <DockPanel DockPanel.Dock="Top" Margin="16,12,12,2" Background="Transparent" MouseLeftButtonDown="OnTitleDrag">
-                <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}"
+                <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource AccentBrush}"
                            VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBlock x:Name="TitleText" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
-            <TextBlock x:Name="Subtitle" DockPanel.Dock="Top" Foreground="{StaticResource FaintBrush}" FontSize="11" TextWrapping="Wrap" Margin="16,2,16,6" />
+            <TextBlock x:Name="Subtitle" DockPanel.Dock="Top" Foreground="{DynamicResource FaintBrush}" FontSize="11" TextWrapping="Wrap" Margin="16,2,16,6" />
 
             <Button DockPanel.Dock="Bottom" Content="확인" Click="OnClose" HorizontalAlignment="Right" Margin="0,4,16,14" />
 

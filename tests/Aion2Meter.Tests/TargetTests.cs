@@ -53,6 +53,19 @@ public class TargetTests
     }
 
     [Fact]
+    public void TheTargetCarriesTheServerAndRaceOfItsIdentity()
+    {
+        // (the alert does not ring for my own server or race: it needs them)
+        var w = new TargetWatcher();
+        var identity = Cleric();
+        Obs(w, identity, 0);
+        var aimed = Obs(w, Select(27341), 1)!;
+        Assert.Equal((int)identity.Server, aimed.Server);
+        Assert.Equal(identity.Race, aimed.Race);
+        Assert.NotEqual(0, aimed.Server);
+    }
+
+    [Fact]
     public void AClickWhoseEchoComesFirstStillRingsOnce()
     {
         // 2026-11-30 01:07:56.742 (recording): 35 38 and 34 38 of the same click arrive in the same millisecond, the 35 38 first

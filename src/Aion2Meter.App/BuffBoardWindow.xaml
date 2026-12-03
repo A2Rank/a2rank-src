@@ -4,8 +4,8 @@
         Title="조준한 상대 버프창" Width="200" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        FontFamily="Malgun Gothic" Foreground="{StaticResource TextBrush}">
-    <Border x:Name="Root" Background="{DynamicResource LivePanelBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1"
+        FontFamily="Malgun Gothic" Foreground="{DynamicResource TextBrush}">
+    <Border x:Name="Root" Background="{DynamicResource BuffBoardPanelBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1"
             CornerRadius="12" Padding="10,8,10,10" PreviewMouseLeftButtonDown="OnPress" PreviewMouseMove="OnMove" PreviewMouseLeftButtonUp="OnRelease">
         <StackPanel>
             <TextBlock x:Name="TitleText" Text="조준한 상대 버프창" FontSize="11.5" FontWeight="SemiBold" Margin="2,0,0,0" />

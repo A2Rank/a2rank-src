@@ -365,8 +365,8 @@ public partial class RecordsWindow : Window
         var button = new Button
         {
             Content = text, FontSize = 11, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 4),
-            Background = on ? Res("AccentBrush") : new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)),
-            Foreground = on ? new SolidColorBrush(Color.FromRgb(0x0F, 0x14, 0x1A)) : Res("TextBrush"),
+            Background = on ? Res("AccentBrush") : new SolidColorBrush(Theme.Tint(0x26)),
+            Foreground = on ? new SolidColorBrush(Theme.OnAccent) : Res("TextBrush"),
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
         };
         button.Click += (_, _) => click();
@@ -445,7 +445,7 @@ public partial class RecordsWindow : Window
             if (p.RankLine.Length > 0) cardBody.Children.Add(Note("순위 " + p.RankLine, Res("AccentBrush"), top: 1));
             var card = new Border
             {
-                Background = picked ? new SolidColorBrush(Color.FromArgb(0x33, 0x2D, 0xD4, 0xBF)) : Res("TileBrush"), CornerRadius = new CornerRadius(6),
+                Background = picked ? new SolidColorBrush(Color.FromArgb(0x33, ((SolidColorBrush)Res("AccentBrush")).Color.R, ((SolidColorBrush)Res("AccentBrush")).Color.G, ((SolidColorBrush)Res("AccentBrush")).Color.B)) : Res("TileBrush"), CornerRadius = new CornerRadius(6),
                 BorderBrush = picked ? Res("AccentBrush") : Brushes.Transparent, BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 4), Cursor = Cursors.Hand,
                 Child = cardBody,
@@ -531,7 +531,7 @@ public partial class RecordsWindow : Window
         var deathsColumn = KillColumn("사망", Res("LossBrush"), losses, "사망 기록이 없습니다.");
         killsColumn.Margin = new Thickness(0, 0, 10, 0);
         deathsColumn.Margin = new Thickness(10, 0, 0, 0);
-        var divider = new Border { Background = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)), Margin = new Thickness(0, 2, 0, 2) };
+        var divider = new Border { Background = new SolidColorBrush(Theme.Tint(0x30)), Margin = new Thickness(0, 2, 0, 2) };
         Grid.SetColumn(divider, 1);
         Grid.SetColumn(deathsColumn, 2);
         columns.Children.Add(killsColumn);

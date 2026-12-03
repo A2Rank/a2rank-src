@@ -85,7 +85,7 @@ public partial class BuffBoardWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(top);
         panel.Children.Add(bar);
-        return new Border { Background = new SolidColorBrush(Color.FromArgb(13, 255, 255, 255)), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 1.5, 0, 1.5), Padding = new Thickness(8, 4, 8, 5), Child = panel };
+        return new Border { Background = new SolidColorBrush(Theme.Tint(13)), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 1.5, 0, 1.5), Padding = new Thickness(8, 4, 8, 5), Child = panel };
     }
 
     private static bool InButton(DependencyObject? element)

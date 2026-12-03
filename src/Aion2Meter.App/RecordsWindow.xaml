@@ -5,25 +5,27 @@
         Title="내 기록" Width="940" Height="760" MinWidth="720" MinHeight="520"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12.5"
-        Foreground="{StaticResource TextBrush}">
+        Foreground="{DynamicResource TextBrush}">
     <!-- every edge and corner resizes (a borderless window has no frame of its own), not only the grip at the bottom right -->
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource TileBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource TileBrush}" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="12,9" />
         </Style>
         <Style x:Key="Note" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
             <Setter Property="Padding" Value="12,4" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -46,13 +48,13 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{StaticResource PanelBaseBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
+    <Border Background="{DynamicResource PanelBaseBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
         <DockPanel>
             <!-- Title bar -->
             <DockPanel DockPanel.Dock="Top" Margin="16,12,12,6" Background="Transparent" MouseLeftButtonDown="OnTitleDrag">
                 <Button DockPanel.Dock="Right" Content="닫기" Click="OnClose" Padding="10,3" />
                 <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="새로고침" Click="OnRefresh" Padding="10,3" Margin="0,0,6,0" />
-                <TextBlock Text="&#xE81C;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}"
+                <TextBlock Text="&#xE81C;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource AccentBrush}"
                            VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBlock Text="내 기록" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>

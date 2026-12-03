@@ -4,11 +4,11 @@
         Title="사용 설명서" Width="760" Height="640" MinWidth="520" MinHeight="320"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResizeWithGrip"
         WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12.5"
-        Foreground="{StaticResource TextBrush}">
+        Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
             <Setter Property="Padding" Value="10,3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -28,7 +28,7 @@
         </Style>
         <!-- A table-of-contents line: plain text that lights up under the mouse -->
         <Style x:Key="TocButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -39,7 +39,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#26FFFFFF" />
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -48,12 +48,12 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{StaticResource PanelBaseBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
+    <Border Background="{DynamicResource PanelBaseBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
         <DockPanel>
             <!-- Title bar -->
             <DockPanel DockPanel.Dock="Top" Margin="16,12,12,6" Background="Transparent" MouseLeftButtonDown="OnTitleDrag">
                 <Button DockPanel.Dock="Right" Content="닫기" Click="OnClose" />
-                <TextBlock Text="&#xE897;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}"
+                <TextBlock Text="&#xE897;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource AccentBrush}"
                            VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBlock x:Name="TitleText" Text="사용 설명서" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>

@@ -5,7 +5,7 @@
         Title="처치 명단" MinWidth="380" MinHeight="140"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        FontFamily="Malgun Gothic" Foreground="{StaticResource TextBrush}">
+        FontFamily="Malgun Gothic" Foreground="{DynamicResource TextBrush}">
     <!-- every edge and corner resizes (a borderless window has no frame of its own), not only the grip at the bottom right -->
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
@@ -34,10 +34,10 @@
                             <TextBlock Text="{Binding Server}" Style="{StaticResource Caption}" FontSize="9.5" />
                             <!-- Damage I did to this player / they did to me over the fights up to the kills (only when seen) -->
                             <WrapPanel Visibility="{Binding DamageVisibility}" ToolTip="{Binding DamageTip}">
-                                <TextBlock Text="{Binding DamageDealt}" Foreground="{StaticResource AccentBrush}" FontSize="9.5" />
-                                <TextBlock Text="{Binding DamageReceived}" Foreground="{StaticResource LossBrush}" FontSize="9.5" />
+                                <TextBlock Text="{Binding DamageDealt}" Foreground="{DynamicResource AccentBrush}" FontSize="9.5" />
+                                <TextBlock Text="{Binding DamageReceived}" Foreground="{DynamicResource LossBrush}" FontSize="9.5" />
                                 <TextBlock Text="{Binding Chevron}" FontFamily="{StaticResource IconFont}" FontSize="8" Margin="5,2,0,0"
-                                           Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" />
+                                           Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
                             </WrapPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="3" VerticalAlignment="Center">
@@ -57,39 +57,39 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource KillListPanelBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1"
+    <Border Background="{DynamicResource KillListPanelBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1"
             CornerRadius="12" Padding="10,8,10,14"
             PreviewMouseLeftButtonDown="OnPress" PreviewMouseMove="OnMove" PreviewMouseLeftButtonUp="OnRelease">
         <DockPanel>
             <!-- Header -->
             <DockPanel DockPanel.Dock="Top" Margin="2,0,0,0">
                 <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Click="OnCloseClick" ToolTip="이 창 닫기 (메인창의 처치 명단 버튼으로 다시 켭니다)" />
-                <Border DockPanel.Dock="Right" Background="{StaticResource TileBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
+                <Border DockPanel.Dock="Right" Background="{DynamicResource TileBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
                     <TextBlock x:Name="HourText" Style="{StaticResource Caption}" />
                 </Border>
-                <TextBlock Text="&#xE8FD;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource AccentBrush}"
+                <TextBlock Text="&#xE8FD;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource AccentBrush}"
                            VerticalAlignment="Center" Margin="0,0,7,0" />
                 <TextBlock Text="처치 명단" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
 
             <!-- Hour summary -->
             <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="-3,8,-3,0">
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="처치" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="KillCount" FontSize="11.5" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="이름 확인 불가" Style="{StaticResource Caption}" />
                         <TextBlock x:Name="UnknownCount" FontSize="11.5" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
-                <Border Background="{StaticResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="6" Padding="7,3" Margin="3">
                     <StackPanel>
                         <TextBlock Text="사망" Style="{StaticResource Caption}" />
-                        <TextBlock x:Name="DeathCount" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource LossBrush}" />
+                        <TextBlock x:Name="DeathCount" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LossBrush}" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -107,7 +107,7 @@
                                FontSize="10.5" Margin="2,10,2,0" />
                     <ScrollViewer x:Name="KillScroll" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock x:Name="PinnedLabel" Style="{StaticResource GroupLabel}" Foreground="{StaticResource RepeatBrush}" />
+                            <TextBlock x:Name="PinnedLabel" Style="{StaticResource GroupLabel}" Foreground="{DynamicResource RepeatBrush}" />
                             <ItemsControl x:Name="PinnedRows" ItemTemplate="{StaticResource RowTemplate}" />
                             <TextBlock x:Name="OtherLabel" Text="최근 처치" Style="{StaticResource GroupLabel}" />
                             <ItemsControl x:Name="OtherRows" ItemTemplate="{StaticResource RowTemplate}" />
@@ -116,10 +116,10 @@
                     </ScrollViewer>
                 </DockPanel>
 
-                <Border Grid.Column="1" Width="1" Margin="8,6,8,0" Background="{StaticResource LineBrush}" />
+                <Border Grid.Column="1" Width="1" Margin="8,6,8,0" Background="{DynamicResource LineBrush}" />
 
                 <DockPanel Grid.Column="2">
-                    <TextBlock x:Name="DeathLabel" DockPanel.Dock="Top" Text="사망" Style="{StaticResource GroupLabel}" Foreground="{StaticResource LossBrush}" />
+                    <TextBlock x:Name="DeathLabel" DockPanel.Dock="Top" Text="사망" Style="{StaticResource GroupLabel}" Foreground="{DynamicResource LossBrush}" />
                     <TextBlock x:Name="DeathEmpty" DockPanel.Dock="Top" Text="사망 기록 없음" Style="{StaticResource Caption}" FontSize="10.5" Margin="2,2,2,0" />
                     <ScrollViewer x:Name="DeathScroll" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="DeathRows" ItemTemplate="{StaticResource RowTemplate}" />

@@ -9,6 +9,7 @@
         <SolidColorBrush x:Key="PanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="KillListPanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="LivePanelBrush" Color="#F70F141A" />
+        <SolidColorBrush x:Key="BuffBoardPanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="PanelEdgeBrush" Color="#2E5EEAD4" />
         <SolidColorBrush x:Key="TileBrush" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="LineBrush" Color="#1FFFFFFF" />
@@ -20,11 +21,14 @@
         <SolidColorBrush x:Key="GainBrush" Color="#FF4ADE80" />
         <SolidColorBrush x:Key="LossBrush" Color="#FFF87171" />
         <SolidColorBrush x:Key="WaitBrush" Color="#FFFBBF24" />
+        <SolidColorBrush x:Key="OnAccentBrush" Color="#FF0F141A" />
+        <SolidColorBrush x:Key="HoverBrush" Color="#26FFFFFF" />
+        <SolidColorBrush x:Key="InputBrush" Color="#33000000" />
         <FontFamily x:Key="IconFont">Segoe MDL2 Assets</FontFamily>
 
         <!-- Round icon button on the overlay. -->
         <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
             <Setter Property="FontSize" Value="11" />
@@ -41,8 +45,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#26FFFFFF" />
-                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.3" />
@@ -55,8 +59,8 @@
 
         <!-- Pill shown over the lock button while clicks pass through. -->
         <Style x:Key="ReleaseButton" TargetType="Button">
-            <Setter Property="Foreground" Value="#FF0F141A" />
-            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
@@ -75,7 +79,7 @@
         <!-- Small caption above a value in a tile. -->
         <Style x:Key="Caption" TargetType="TextBlock">
             <Setter Property="FontSize" Value="10" />
-            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
         </Style>
         <Style x:Key="TileValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14" />
@@ -94,7 +98,7 @@
                                 <Thumb>
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border CornerRadius="3" Background="#40FFFFFF" />
+                                            <Border CornerRadius="3" Background="{DynamicResource HoverBrush}" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>

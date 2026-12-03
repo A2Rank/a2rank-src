@@ -46,6 +46,7 @@ public partial class SettingsWindow : Window
         PassthroughMainOnly.IsChecked = s.PassthroughMainOnly;
         ShowNextEvent.IsChecked = s.ShowNextEvent;
         ShowAbyss.IsChecked = s.ShowAbyss;
+        OverlayCompact.IsChecked = s.OverlayCompact;
         AbyssInRecords.IsChecked = s.AbyssInRecords;
         (s.KillListByAbyss ? KillBasisAbyss : KillBasisRank).IsChecked = true;
         ScheduleConsent.IsChecked = s.ScheduleConsent;
@@ -110,6 +111,8 @@ public partial class SettingsWindow : Window
         Scroll.MaxHeight = SystemParameters.WorkArea.Height - 120;
         Version.Text = $"버전 {typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3)} · 데이터 {Paths.Root}";
         BuildHotkeyRows();
+        BuildThemeButtons();
+        ShowBackground();
         ShowUpdateState(null);
         IsVisibleChanged += (_, _) => { if (IsVisible && UpdateButton.IsEnabled) ShowUpdateState(null); };
         _loading = false;
@@ -213,7 +216,7 @@ public partial class SettingsWindow : Window
     }
 
 
-    private static readonly string[] Pages = ["PageMeasure", "PageScreen", "PageBoss", "PageDebuff", "PageData", "PageInfo"];
+    private static readonly string[] Pages = ["PageMeasure", "PageScreen", "PageWindows", "PageBoss", "PageDebuff", "PageData", "PageInfo"];
 
     /// <summary>A category tab was picked: only its page is shown.</summary>
     private void OnTab(object sender, RoutedEventArgs e)
@@ -972,6 +975,7 @@ public partial class SettingsWindow : Window
         GoalAllRank.IsEnabled = s.ShowAllGoal;
         GoalClassRank.IsEnabled = s.ShowClassGoal;
         s.ShowAbyss = ShowAbyss.IsChecked == true;
+        s.OverlayCompact = OverlayCompact.IsChecked == true;
         s.AbyssInRecords = AbyssInRecords.IsChecked == true;
         s.KillListByAbyss = KillBasisAbyss.IsChecked == true;
         s.KillListDocked = DockKillList.IsChecked == true;
@@ -1123,6 +1127,107 @@ public partial class SettingsWindow : Window
         _contact = new ContactWindow { Owner = this };
         _contact.Closed += (_, _) => _contact = null;
         _contact.Show();
+    }
+
+    private void ShowBackground()
+    {
+        var s = _controller.Settings;
+        BackgroundDimSlider.Value = Math.Round(s.BackgroundImageDim * 100);
+        BackgroundDimText.Text = $"{BackgroundDimSlider.Value:0}%";
+        BackgroundXSlider.Value = Math.Round(s.BackgroundX * 100);
+        BackgroundYSlider.Value = Math.Round(s.BackgroundY * 100);
+        BackgroundZoomSlider.Value = Math.Round(s.BackgroundZoom * 100);
+        BackgroundXText.Text = $"{BackgroundXSlider.Value:0}%";
+        BackgroundYText.Text = $"{BackgroundYSlider.Value:0}%";
+        BackgroundZoomText.Text = $"{BackgroundZoomSlider.Value:0}%";
+        BackgroundText.Text = s.BackgroundImage is { Length: > 0 } ? "적용 중" : "없음";
+        ClearBackgroundButton.IsEnabled = s.BackgroundImage is { Length: > 0 };
+    }
+
+    private void OnPickBackground(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Title = "배경 이미지", Filter = "이미지|*.png;*.jpg;*.jpeg;*.webp;*.bmp", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true) return;
+        string? problem = _controller.SetBackgroundImage(dialog.FileName);
+        if (problem is not null) MessageBox.Show(this, problem, "배경 이미지", MessageBoxButton.OK, MessageBoxImage.Warning);
+        ShowBackground();
+    }
+
+    private void OnClearBackground(object sender, RoutedEventArgs e)
+    {
+        _controller.ClearBackgroundImage();
+        ShowBackground();
+    }
+
+    private void OnBackgroundView(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (BackgroundZoomText is null || BackgroundYText is null || BackgroundXText is null || BackgroundZoomSlider is null || BackgroundYSlider is null || BackgroundXSlider is null) return;   // during InitializeComponent
+        BackgroundXText.Text = $"{BackgroundXSlider.Value:0}%";
+        BackgroundYText.Text = $"{BackgroundYSlider.Value:0}%";
+        BackgroundZoomText.Text = $"{BackgroundZoomSlider.Value:0}%";
+        if (_loading) return;
+        _controller.SetBackgroundView(BackgroundXSlider.Value / 100, BackgroundYSlider.Value / 100, BackgroundZoomSlider.Value / 100);
+    }
+
+    private void OnBackgroundDim(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (BackgroundDimText is null) return;   // during InitializeComponent
+        BackgroundDimText.Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+        _controller.SetBackgroundDim(e.NewValue / 100);
+    }
+
+    private void BuildThemeButtons()
+    {
+        ThemeButtons.Children.Clear();
+        foreach (var t in Theme.All)
+        {
+            var panel = Theme.Parse(t.Base);
+            var accent = Theme.Parse(t.Accent);
+            bool picked = t.Name == _controller.Settings.Theme;
+            double lum = (0.299 * panel.R + 0.587 * panel.G + 0.114 * panel.B) / 255;
+            var text = lum > 0.5 ? Theme.Parse("#000000") : Theme.Parse("#F1F5F9");
+            var chip = new System.Windows.Controls.Border
+            {
+                Width = 96, Height = 52, Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(8), Cursor = System.Windows.Input.Cursors.Hand,
+                Background = new System.Windows.Media.SolidColorBrush(panel),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(picked ? accent : System.Windows.Media.Color.FromArgb(0x55, text.R, text.G, text.B)),
+                BorderThickness = new Thickness(picked ? 2 : 1), ToolTip = t.Name,
+                Child = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                    Children =
+                    {
+                        new TextBlock { Text = (picked ? "✓ " : "") + t.Name, Foreground = new System.Windows.Media.SolidColorBrush(text), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center },
+                        new System.Windows.Controls.Border { Width = 40, Height = 6, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 6, 0, 0), Background = new System.Windows.Media.SolidColorBrush(accent) },
+                    },
+                },
+            };
+            var name = t.Name;
+            chip.MouseLeftButtonUp += (_, _) => { _controller.SetTheme(name); BuildThemeButtons(); };
+            ThemeButtons.Children.Add(chip);
+        }
+    }
+
+    private bool _suggesting;
+
+    private void OnSuggestChanged(object sender, TextChangedEventArgs e)
+    {
+        SuggestStatus.Text = $"{SuggestBox.Text.Length} / 500";
+        SuggestButton.IsEnabled = !_suggesting && SuggestBox.Text.Trim().Length >= 5;
+    }
+
+    /// <summary>"추가기능 건의": the text goes the way of a contact message (tagged, no way to answer, no pictures).</summary>
+    private async void OnSuggest(object sender, RoutedEventArgs e)
+    {
+        _suggesting = true;
+        SuggestButton.IsEnabled = false;
+        SuggestStatus.Text = "보내는 중…";
+        string? problem = await WindowUploader.ContactAsync("[추가기능 건의] " + SuggestBox.Text.Trim(), "", [], CancellationToken.None);
+        _suggesting = false;
+        if (!IsLoaded) return;
+        if (problem is null) { SuggestBox.Clear(); SuggestStatus.Text = "보냈습니다. 감사합니다."; }
+        else { SuggestStatus.Text = problem; SuggestButton.IsEnabled = SuggestBox.Text.Trim().Length >= 5; }
     }
 
     private void OnLink(object sender, RequestNavigateEventArgs e)

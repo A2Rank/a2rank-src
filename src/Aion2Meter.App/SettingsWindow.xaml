@@ -4,11 +4,13 @@
         Title="A2Rank 설정" Width="560" Height="700"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12.5"
-        Foreground="{StaticResource TextBrush}">
+        Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
         <!-- Section card and texts -->
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource TileBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource TileBrush}" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="Margin" Value="0,0,0,8" />
@@ -16,23 +18,23 @@
         <Style x:Key="Section" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
             <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
         <Style x:Key="Note" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,3,0,0" />
         </Style>
         <Style TargetType="Hyperlink">
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
         </Style>
 
         <!-- Buttons: tile by default, accent for the main action -->
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
             <Setter Property="Padding" Value="12,5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -54,14 +56,14 @@
             </Setter>
         </Style>
         <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-            <Setter Property="Foreground" Value="#FF0F141A" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
         <!-- Check box: rounded square with a check mark -->
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Margin" Value="0,3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -69,16 +71,16 @@
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" BorderThickness="1.5"
-                                    BorderBrush="{StaticResource FaintBrush}" Background="Transparent" VerticalAlignment="Center">
+                                    BorderBrush="{DynamicResource FaintBrush}" Background="Transparent" VerticalAlignment="Center">
                                 <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="10"
-                                           Foreground="#FF0F141A" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" />
+                                           Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" />
                             </Border>
                             <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}" />
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -96,7 +98,7 @@
 
         <!-- Radio button: ring with an accent dot -->
         <Style TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Margin" Value="0,3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -104,14 +106,14 @@
                     <ControlTemplate TargetType="RadioButton">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                <Ellipse x:Name="Ring" Stroke="{StaticResource FaintBrush}" StrokeThickness="1.5" />
-                                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{StaticResource AccentBrush}" Visibility="Hidden" />
+                                <Ellipse x:Name="Ring" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1.5" />
+                                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Visibility="Hidden" />
                             </Grid>
                             <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -129,10 +131,10 @@
 
         <!-- Text box used for recording shortcuts -->
         <Style TargetType="TextBox">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Background" Value="#33000000" />
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
             <Setter Property="Padding" Value="4,3" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -143,7 +145,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -172,16 +174,16 @@
                     <ControlTemplate TargetType="Slider">
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
-                                <RepeatButton Style="{StaticResource SliderSide}" Background="{StaticResource AccentBrush}" Command="Slider.DecreaseLarge" />
+                                <RepeatButton Style="{StaticResource SliderSide}" Background="{DynamicResource AccentBrush}" Command="Slider.DecreaseLarge" />
                             </Track.DecreaseRepeatButton>
                             <Track.IncreaseRepeatButton>
-                                <RepeatButton Style="{StaticResource SliderSide}" Background="#33FFFFFF" Command="Slider.IncreaseLarge" />
+                                <RepeatButton Style="{StaticResource SliderSide}" Background="{DynamicResource HoverBrush}" Command="Slider.IncreaseLarge" />
                             </Track.IncreaseRepeatButton>
                             <Track.Thumb>
                                 <Thumb>
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Ellipse Width="14" Height="14" Fill="{StaticResource TextBrush}" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" />
+                                            <Ellipse Width="14" Height="14" Fill="{DynamicResource TextBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -194,13 +196,13 @@
 
         <!-- Category tabs -->
         <Style x:Key="TabButton" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Margin" Value="0,0,6,4" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Box" Background="#26FFFFFF" CornerRadius="14" Padding="14,5">
+                        <Border x:Name="Box" Background="{DynamicResource HoverBrush}" CornerRadius="14" Padding="14,5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -208,8 +210,8 @@
                                 <Setter TargetName="Box" Property="Opacity" Value="0.85" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}" />
-                                <Setter Property="Foreground" Value="#FF0F141A" />
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -219,7 +221,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{StaticResource PanelBaseBrush}" BorderBrush="{StaticResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
+    <Border Background="{DynamicResource PanelBaseBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1" CornerRadius="12">
         <DockPanel>
             <!-- Title bar -->
             <DockPanel DockPanel.Dock="Top" Margin="14,8,8,4" Background="Transparent" MouseLeftButtonDown="OnTitleDrag">
@@ -228,7 +230,7 @@
                     <Button Content="&#xE921;" Style="{StaticResource IconButton}" Click="OnMinimize" ToolTip="최소화" />
                     <Button Content="&#xE711;" Style="{StaticResource IconButton}" Click="OnClose" ToolTip="닫기 (앱은 계속 실행)" />
                 </StackPanel>
-                <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBlock Text="설정" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
             </DockPanel>
 
@@ -238,16 +240,16 @@
             <WrapPanel DockPanel.Dock="Top" Margin="14,2,14,2">
                 <RadioButton x:Name="TabMeasure" Content="측정" Tag="PageMeasure" IsChecked="True" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="화면" Tag="PageScreen" Style="{StaticResource TabButton}" Checked="OnTab" />
-                <RadioButton Content="알림" Tag="PageBoss" Style="{StaticResource TabButton}" Checked="OnTab" />
+                <RadioButton Content="창" Tag="PageWindows" Style="{StaticResource TabButton}" Checked="OnTab" />
+                <RadioButton Content="일정" Tag="PageBoss" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="부가기능" Tag="PageDebuff" Style="{StaticResource TabButton}" Checked="OnTab" />
-                <RadioButton Content="기록·데이터" Tag="PageData" Style="{StaticResource TabButton}" Checked="OnTab" />
+                <RadioButton Content="기록" Tag="PageData" Style="{StaticResource TabButton}" Checked="OnTab" />
                 <RadioButton Content="정보" Tag="PageInfo" Style="{StaticResource TabButton}" Checked="OnTab" />
             </WrapPanel>
 
             <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Margin="12,4,6,4" Padding="0,0,6,0">
                 <StackPanel>
                         <StackPanel x:Name="PageMeasure">
-                    <!-- Measuring -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="측정" Style="{StaticResource Section}" />
@@ -274,7 +276,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Period -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="집계 기준" Style="{StaticResource Section}" />
@@ -285,45 +286,23 @@
                         </StackPanel>
                     </Border>
 
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="성능 모드" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="FullMode" Content="성능 모드 (갱신을 빠르게)" Click="OnChanged" />
+                            <TextBlock Text="기본은 가볍게 동작합니다. 켜면 창을 초당 10번 갱신하고 줄 수를 설정대로 보여 줍니다. 렉이 없을 때만 켜세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
+                        </StackPanel>
+                    </Border>
                         </StackPanel>
                         <StackPanel x:Name="PageScreen" Visibility="Collapsed">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="목표 등수" Style="{StaticResource Section}" />
-                            <TextBlock Text="켜 둔 목표까지 남은 점수를 표시창 아래에 보여 줍니다. 둘 다 끄면 표시창은 그대로입니다. 게임의 랭킹 창(ALL과 내 직업 탭)을 한 번씩 열어 두어야 합니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,0,0,4" />
-                            <DockPanel Margin="0,6,0,0">
-                                <TextBlock Text="위" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                <TextBox x:Name="GoalAllRank" DockPanel.Dock="Right" Width="64" Padding="4,2" HorizontalContentAlignment="Right" MaxLength="5"
-                                         PreviewTextInput="OnDigitsOnly" TextChanged="OnGoalChanged" />
-                                <CheckBox x:Name="ShowAllGoal" Content="ALL 랭킹 목표 등수" Click="OnChanged" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <DockPanel Margin="0,6,0,0">
-                                <TextBlock Text="위" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                <TextBox x:Name="GoalClassRank" DockPanel.Dock="Right" Width="64" Padding="4,2" HorizontalContentAlignment="Right" MaxLength="5"
-                                         PreviewTextInput="OnDigitsOnly" TextChanged="OnGoalChanged" />
-                                <CheckBox x:Name="ShowClassGoal" Content="직업 랭킹 목표 등수" Click="OnChanged" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,8" />
-                            <CheckBox x:Name="ShowAbyss" Content="메인창에 어비스 포인트 표시 (얻은 만큼만 집계)" Click="OnChanged" />
-                            <TextBlock Text="처치 명단과 상세에 보이는 포인트" Style="{StaticResource Note}" Margin="0,8,0,0" />
-                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                <RadioButton x:Name="KillBasisRank" Content="랭포 기준" GroupName="KillBasis" Click="OnChanged" Margin="0,0,16,0" />
-                                <RadioButton x:Name="KillBasisAbyss" Content="어포 기준 (처치마다 얻은 어비스 포인트)" GroupName="KillBasis" Click="OnChanged" />
-                            </StackPanel>
-                            <CheckBox x:Name="AbyssInRecords" Content="내 기록에 구간마다 얻은 어비스 포인트 표시 (랭포 기준 / 어포 기준 버튼)" Click="OnChanged" Margin="0,4,0,0" />
-                            <TextBlock Text="랭킹 포인트와 함께 오른 어비스 포인트만 셉니다 (구매로 줄어든 것, 상자·우편으로 얻은 것, 앱이 꺼진 동안은 제외)." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" />
+                            <TextBlock Text="테마" Style="{StaticResource Section}" />
+                            <TextBlock Text="글자 색은 배경에 맞춰 저절로 바뀝니다. 바로 적용됩니다." Style="{StaticResource Note}" />
+                            <WrapPanel x:Name="ThemeButtons" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="창 위치" Style="{StaticResource Section}" />
-                            <CheckBox x:Name="AlwaysOnTop" Content="항상 맨 위에 표시" Click="OnChanged" />
-                            <CheckBox x:Name="OnlyWithGame" Content="게임 창이 맨 앞일 때만 표시" Click="OnChanged" Margin="0,4,0,0" />
-                            <CheckBox x:Name="SnapToEdges" Content="창을 끌면 화면 가장자리에 붙이기" Click="OnChanged" Margin="0,4,0,0" />
-                            <CheckBox x:Name="PassthroughMainOnly" Content="마우스 통과를 표시창에만 적용 (킬로그·실시간 전투는 계속 클릭·스크롤 가능)" Click="OnChanged" Margin="0,4,0,0" />
-                            <TextBlock Text="표시창, 처치 명단, 실시간 전투, 자세히 보기 창이 항상 다른 창 위에 보입니다. 게임은 '테두리 없는 창'으로 쓰세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
-                        </StackPanel>
-                    </Border>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="크기" Style="{StaticResource Section}" />
@@ -339,21 +318,59 @@
                                 <Slider x:Name="FontScaleSlider" Minimum="70" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnScale" />
                             </DockPanel>
-                            <TextBlock Text="표시창, 처치 명단, 실시간 전투, 자세히 보기 창에 적용됩니다. 화면 배율은 창 전체를, 글자 크기는 글자만 키우거나 줄입니다." Style="{StaticResource Note}" TextWrapping="Wrap" />
+                            <TextBlock Text="메인창, 처치 명단, 실시간 전투, 자세히 보기 창에 적용됩니다. 배율은 창 전체를, 글자 크기는 글자만 바꿉니다." Style="{StaticResource Note}" TextWrapping="Wrap" />
                             <Button Content="100%로 되돌리기" Click="OnScaleReset" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="성능 모드" Style="{StaticResource Section}" />
-                            <CheckBox x:Name="FullMode" Content="성능 모드 (갱신을 빠르게)" Click="OnChanged" />
-                            <TextBlock Text="기본은 가볍게 동작합니다(우선순위 낮춤, 창 초당 2번 갱신, 실시간 전투 5명). 켜면 창을 초당 10번 갱신하고 줄 수를 설정대로 보여줍니다. 렉이 없을 때만 켜세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
+                            <TextBlock Text="창 위치" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="AlwaysOnTop" Content="항상 맨 위에 표시" Click="OnChanged" />
+                            <CheckBox x:Name="OnlyWithGame" Content="게임 창이 맨 앞일 때만 표시" Click="OnChanged" Margin="0,4,0,0" />
+                            <CheckBox x:Name="SnapToEdges" Content="창을 끌면 화면 가장자리에 붙이기" Click="OnChanged" Margin="0,4,0,0" />
+                            <CheckBox x:Name="PassthroughMainOnly" Content="마우스 통과를 메인창에만 적용 (킬로그·실시간 전투는 계속 클릭·스크롤 가능)" Click="OnChanged" Margin="0,4,0,0" />
+                            <TextBlock Text="'맨 위에 표시'를 켜면 다른 창 위에 보입니다. 게임은 '테두리 없는 창'으로 쓰세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Overlay -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="표시창 배경 불투명도" Style="{StaticResource Section}" />
+                            <TextBlock Text="단축키" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="Hotkeys" Content="전역 단축키 사용" Click="OnChanged" />
+                            <StackPanel x:Name="HotkeyRows" Margin="0,4,0,0" />
+                            <TextBlock Text="칸을 누르고 원하는 키 조합을 누르세요. Ctrl·Alt·Shift·Win 중 하나 이상과 함께 (F1~F12는 단독 가능), Esc는 취소."
+                                       Style="{StaticResource Note}" />
+                            <TextBlock x:Name="HotkeyNote" Style="{StaticResource Note}" Foreground="{DynamicResource LossBrush}" />
+                        </StackPanel>
+                    </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="PageWindows" Visibility="Collapsed">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="메인창" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="OverlayCompact" Content="랭킹 포인트 미터만 표시 (메인창을 더블클릭해도 전환)" Click="OnChanged" />
+                            <CheckBox x:Name="ShowAbyss" Margin="0,4,0,0" Content="어비스 포인트 표시 (랭킹 포인트와 함께 오른 만큼만 집계)" Click="OnChanged" />
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,10,0,6" />
+                            <TextBlock Text="목표 등수: 켜 둔 목표까지 남은 점수를 보여 줍니다. 게임의 랭킹 창(ALL, 내 직업 탭)을 한 번씩 열어 두세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="위" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <TextBox x:Name="GoalAllRank" DockPanel.Dock="Right" Width="64" Padding="4,2" HorizontalContentAlignment="Right" MaxLength="5"
+                                         PreviewTextInput="OnDigitsOnly" TextChanged="OnGoalChanged" />
+                                <CheckBox x:Name="ShowAllGoal" Content="ALL 랭킹 목표 등수" Click="OnChanged" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="위" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <TextBox x:Name="GoalClassRank" DockPanel.Dock="Right" Width="64" Padding="4,2" HorizontalContentAlignment="Right" MaxLength="5"
+                                         PreviewTextInput="OnDigitsOnly" TextChanged="OnGoalChanged" />
+                                <CheckBox x:Name="ShowClassGoal" Content="직업 랭킹 목표 등수" Click="OnChanged" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="메인창 배경" Style="{StaticResource Section}" />
                             <DockPanel>
                                 <TextBlock Text="평소" Width="90" VerticalAlignment="Center" />
                                 <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
@@ -366,17 +383,45 @@
                                 <Slider x:Name="PassOpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnOpacity" />
                             </DockPanel>
-                            <TextBlock Text="표시창 배경에 적용됩니다. 글자는 그대로 보입니다. (처치 명단은 위 카드에서 따로 정합니다.)" Style="{StaticResource Note}" />
+                            <TextBlock Text="불투명도는 배경에만 적용되고 글자는 그대로 보입니다." Style="{StaticResource Note}" />
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,10,0,8" />
+                            <TextBlock Text="그림은 이 PC에만 복사해 쓰고 어디로도 보내지 않습니다. 글자가 안 보이면 진하기를 올리세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,0,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="이미지 고르기…" Click="OnPickBackground" />
+                                <Button x:Name="ClearBackgroundButton" Content="지우기" Click="OnClearBackground" Margin="8,0,0,0" />
+                                <TextBlock x:Name="BackgroundText" VerticalAlignment="Center" Margin="10,0,0,0" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="진하기" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BackgroundDimText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="BackgroundDimSlider" Minimum="0" Maximum="95" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnBackgroundDim" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="가로 위치" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BackgroundXText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="BackgroundXSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnBackgroundView" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="세로 위치" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BackgroundYText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="BackgroundYSlider" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnBackgroundView" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="확대" Width="90" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BackgroundZoomText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="BackgroundZoomSlider" Minimum="30" Maximum="300" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnBackgroundView" />
+                            </DockPanel>
+                            <TextBlock Text="100%는 창을 꽉 채우는 크기입니다. 확대하면 그림의 원하는 부분을 보일 수 있고, 줄이면 그림이 작아지며 남는 자리는 배경색으로 채워집니다. 위치로 그림을 옮깁니다." Style="{StaticResource Note}" TextWrapping="Wrap" />
+
                         </StackPanel>
                     </Border>
 
-                    <!-- Kill list -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="처치 명단" Style="{StaticResource Section}" />
                             <CheckBox x:Name="ShowKillList" Content="처치 명단 창 표시" Click="OnChanged" />
-                            <CheckBox x:Name="DockKillList" Content="표시창 아래에 붙이기" Click="OnChanged" />
-                            <TextBlock Text="명단 창을 끌어서 옮기면 떨어집니다." Style="{StaticResource Note}" Margin="24,0,0,0" />
+                            <CheckBox x:Name="DockKillList" Content="메인창 아래에 붙이기" Click="OnChanged" />
+                            <TextBlock Text="명단 창을 끌어 옮기면 떨어집니다." Style="{StaticResource Note}" Margin="24,0,0,0" />
                             <DockPanel Margin="0,8,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Content="−" Click="OnThresholdDown" Padding="10,2" />
@@ -385,6 +430,11 @@
                                 </StackPanel>
                                 <TextBlock Text="위에 고정하고 강조할 처치 횟수" VerticalAlignment="Center" />
                             </DockPanel>
+                            <TextBlock Text="명단과 상세에 보이는 포인트" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <RadioButton x:Name="KillBasisRank" Content="랭포 기준" GroupName="KillBasis" Click="OnChanged" Margin="0,0,16,0" />
+                                <RadioButton x:Name="KillBasisAbyss" Content="어포 기준 (처치마다 얻은 어비스 포인트)" GroupName="KillBasis" Click="OnChanged" />
+                            </StackPanel>
                             <TextBlock Text="명단 배경 불투명도" Style="{StaticResource Section}" Margin="0,14,0,4" />
                             <DockPanel>
                                 <TextBlock Text="평소" Width="90" VerticalAlignment="Center" />
@@ -398,16 +448,15 @@
                                 <Slider x:Name="KillPassOpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnKillListOpacity" />
                             </DockPanel>
-                            <TextBlock Text="표시창과 따로 정합니다. 건드리기 전에는 표시창과 같은 값을 따라갑니다. (실시간 전투 창은 아래 실시간 전투 카드에서 따로 정합니다.)" Style="{StaticResource Note}" />
+                            <TextBlock Text="건드리기 전에는 메인창과 같은 값을 따릅니다." Style="{StaticResource Note}" />
                         </StackPanel>
                     </Border>
 
-                    <!-- Live fight -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="실시간 전투" Style="{StaticResource Section}" />
                             <CheckBox x:Name="ShowLive" Content="실시간 전투 창 표시" Click="OnChanged" />
-                            <TextBlock Text="지금 싸우는 상대별로 준 피해와 받은 피해를 보여 줍니다 (다른 플레이어와 주고받은 피해만). 많이 싸우는 상대가 위에 옵니다." Style="{StaticResource Note}" Margin="24,0,0,0" />
+                            <TextBlock Text="지금 싸우는 상대별 준 피해와 받은 피해를 보여 줍니다 (다른 플레이어와 주고받은 것만, 많이 싸우는 상대가 위)." Style="{StaticResource Note}" Margin="24,0,0,0" />
                             <TextBlock Text="보여 줄 항목 (체크한 것만)" Style="{StaticResource Note}" Margin="24,8,0,0" />
                             <WrapPanel Margin="24,2,0,0">
                                 <CheckBox x:Name="LiveTotals" Content="위쪽 합계" Click="OnChanged" Margin="0,3,16,3" />
@@ -474,25 +523,11 @@
                                 <Slider x:Name="LivePassOpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center" ValueChanged="OnLiveOpacity" />
                             </DockPanel>
-                            <TextBlock Text="처치 명단과 따로 정합니다. 건드리기 전에는 처치 명단과 같은 값을 따라갑니다." Style="{StaticResource Note}" />
+                            <TextBlock Text="건드리기 전에는 처치 명단과 같은 값을 따릅니다." Style="{StaticResource Note}" />
                         </StackPanel>
                     </Border>
-
-                    <!-- Shortcuts -->
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="단축키" Style="{StaticResource Section}" />
-                            <CheckBox x:Name="Hotkeys" Content="전역 단축키 사용" Click="OnChanged" />
-                            <StackPanel x:Name="HotkeyRows" Margin="0,4,0,0" />
-                            <TextBlock Text="칸을 누르고 원하는 키 조합을 누르세요. Ctrl·Alt·Shift·Win 중 하나 이상과 함께 (F1~F12는 단독 가능), Esc는 취소."
-                                       Style="{StaticResource Note}" />
-                            <TextBlock x:Name="HotkeyNote" Style="{StaticResource Note}" Foreground="{StaticResource LossBrush}" />
-                        </StackPanel>
-                    </Border>
-
                         </StackPanel>
                         <StackPanel x:Name="PageBoss" Visibility="Collapsed">
-                    <!-- Field boss alerts -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="필드보스 · 컨텐츠 알림" Style="{StaticResource Section}" />
@@ -521,20 +556,18 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="BossTone" Tag="boss" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내 알림음은 부가기능 탭에서 넣습니다. 알림은 표시창 위에 5초간 뜨고 소리가 한 번 납니다. 같은 시각의 알림은 하나로 합쳐집니다. 표시창을 숨기면 트레이 알림으로 나옵니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내 알림음은 '부가기능' 탭에서 넣습니다. 알림은 메인창 위에 5초간 뜨고 소리가 한 번 납니다. 메인창을 숨기면 트레이 알림으로 나옵니다." />
                             <Button Content="알림 시험" Click="OnBossTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
 
-                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,8" />
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,12,0,8" />
                             <CheckBox x:Name="ShowNextEvent" Content="메인창에 가장 가까운 일정 표시 (체크한 컨텐츠 중)" Click="OnShowNextEventChanged" />
                             <TextBlock x:Name="BossNext" TextWrapping="Wrap" Style="{StaticResource Note}" Margin="24,4,0,0" />
                             <CheckBox x:Name="ScheduleConsent" Content="이번 주 아티쟁·나흐마 기본 시각을 서버에서 받는 데 동의합니다" Click="OnScheduleConsent" Margin="0,10,0,0" />
-                            <TextBlock Text="동의하면 서버에서 이번 주 시각표를 받아, 게임이 시각을 알려 주기 전에도 알릴 수 있습니다. 서버로 보내는 것은 앱 버전과 공통 키뿐입니다(IP는 저장하지 않음). 동의하지 않아도 모든 기능을 쓸 수 있고, 이때는 게임이 알려 준 시각을 씁니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
+                            <TextBlock Text="동의하면 이번 주 시각표를 서버에서 받아, 게임이 알려 주기 전에도 알립니다. 서버로 보내는 것은 앱 버전과 공통 키뿐이고 IP는 저장하지 않습니다. 동의하지 않으면 게임이 알려 준 시각을 씁니다." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,0,0,0" />
                         </StackPanel>
                     </Border>
-
                         </StackPanel>
                         <StackPanel x:Name="PageDebuff" Visibility="Collapsed">
-                    <!-- Target alert -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="조준한 상대 직업 알림" Style="{StaticResource Section}" />
@@ -551,11 +584,11 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="TargetTone" Tag="target" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="상대를 조준하는 순간 알립니다. 앱을 켜기 전부터 보이던 상대는 직업을 몰라서 알리지 않습니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="조준하는 순간 알립니다. 앱을 켜기 전부터 보이던 상대는 직업을 몰라 알리지 않습니다." />
                             <Button Content="알림음 듣기" Click="OnTargetTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Debuff alert -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="나에게 걸린 디버프 알림" Style="{StaticResource Section}" />
@@ -572,11 +605,11 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="DebuffTone" Tag="debuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="적이 나에게 거는 디버프 중 고른 것이 걸리는 순간 한 번 알립니다. 효과가 아니라 스킬 이름으로 고르며, 지속 피해는 풀렸다 다시 걸릴 때만 다시 알립니다. 장판과 아군 효과는 알리지 않습니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="고른 디버프가 걸리는 순간 한 번 알립니다. 지속 피해는 풀렸다 다시 걸릴 때만 다시 알립니다. 장판과 아군 효과는 알리지 않습니다." />
                             <Button Content="알림음 듣기" Click="OnDebuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Buff alert: on me -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="나에게 걸린 버프 알림" Style="{StaticResource Section}" />
@@ -595,11 +628,11 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="SelfBuffTone" Tag="selfBuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="치유성의 구원이나 호법성의 결계의 주문이 나에게 걸리는 순간 한 번 알립니다. 내가 나에게 쓴 것은 알리지 않습니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="치유성의 구원, 호법성의 결계의 주문이 나에게 걸리는 순간 알립니다. 내가 나에게 쓴 것은 알리지 않습니다." />
                             <Button Content="알림음 듣기" Click="OnSelfBuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Debuff alert: the one I aim at -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="조준한 상대에게 걸린 디버프 알림" Style="{StaticResource Section}" />
@@ -616,11 +649,11 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="TargetDebuffTone" Tag="targetDebuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 상대에게 걸리는 디버프를 알립니다(아군을 조준하면 적이 건 것). 이미 걸려 있는 상대를 조준해도 남은 시간이 0.5초 이상이면 울립니다. 나에게 걸리는 디버프와 목록·소리 크기를 따로 정하고, 소리도 다릅니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="조준한 상대(아군이면 적이 건 것)에게 걸리는 디버프를 알립니다. 이미 걸려 있어도 남은 시간이 0.5초 이상이면 울립니다. 나에게 걸리는 디버프와 목록·소리를 따로 정합니다." />
                             <Button Content="알림음 듣기" Click="OnTargetDebuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Buff alert: the enemy I aim at -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="조준한 상대의 버프 알림" Style="{StaticResource Section}" />
@@ -646,11 +679,11 @@
                                 <TextBlock Text="알림음" Width="70" VerticalAlignment="Center" />
                                 <ComboBox x:Name="TargetBuffTone" Tag="targetBuff" Width="170" HorizontalAlignment="Left" SelectionChanged="OnToneChanged" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="내가 조준한 적(다른 종족 플레이어)이 구원(치유성), 근성(검성), 결계의 주문(호법성), 동면·빙설의 갑주·강철 보호막(마도성), 명령: 대역(정령성), 대자연의 숨결(정령성), 강인함을 받으면 알립니다. 방어 버프를 켰다는 것을 알리는 것이고, 동면처럼 본인이 중간에 풀 수 있으며 강철 보호막은 60초 동안 걸려 있습니다. 이미 걸려 있는 적을 조준해도 남은 시간이 0.5초 이상이면 울립니다. 같은 구원은 한 번만 울립니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="조준한 적(다른 종족 플레이어)이 고른 방어 버프를 받으면 알립니다. 동면처럼 본인이 중간에 풀 수 있고, 강철 보호막은 60초 걸려 있습니다. 이미 걸려 있어도 남은 시간이 0.5초 이상이면 울리고, 같은 구원은 한 번만 울립니다." />
                             <Button Content="알림음 듣기" Click="OnTargetBuffTest" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
-                    <!-- Buff alert ver2: the buff of the enemy I aim at is about to end -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="조준한 상대 버프창" Style="{StaticResource Section}" />
@@ -675,21 +708,22 @@
                                 <Slider x:Name="BuffBoardFontSlider" Minimum="8" Maximum="24" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnBuffBoardFontSize" />
                             </DockPanel>
                             <CheckBox x:Name="BuffBoardAlwaysThrough" Content="'메인창만 마우스 통과'를 켜 놓아도 이 창은 마우스가 통과" Click="OnTargetBuffBoardChanged" Margin="24,8,0,0" />
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="위에서 고른 버프를 조준한 적(다른 종족 플레이어)이 갖고 있으면 (시작 알림의 목록과는 따로 고릅니다, 청록색). 디버프는 상대편이 건 것을 이름을 아는 만큼 빨간색으로 같이 보여 줍니다 이름과 남은 시간을 줄어드는 막대로 보여 줍니다. 창은 끌어서 옮기고, 끄려면 이 체크를 풀면 됩니다. 걸릴 때 알려 주는 지속시간으로 계산하므로 동면 말고 중간에 풀리는 버프는 실제와 다를 수 있습니다. 위 알림들과 따로 켜고 끕니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="고른 버프(청록색)와 상대편이 건 디버프(빨간색, 이름을 아는 것만)를 남은 시간 막대로 보여 줍니다. 창은 끌어서 옮깁니다. 걸릴 때 알려 주는 지속시간으로 계산하므로 중간에 풀리는 버프는 실제와 다를 수 있습니다. 위 알림들과 따로 켜고 끕니다." />
                         </StackPanel>
                     </Border>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="고독의 투기장" Style="{StaticResource Section}" />
                             <CheckBox x:Name="ArenaAutoInfo" Content="투기장에서 상대와 매칭되면 상대의 캐릭터 정보(NC 정보실)를 자동으로 띄우기" Click="OnArenaAutoInfoChanged" />
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="상대의 정보가 도착하는 즉시 이름과 서버로 게임사 캐릭터 정보실(aion2.plaync.com)에서 장비를 찾아 창으로 보여 줍니다. 한 판에 한 번만 띄우고, 게임에서 키보드를 가져가지 않습니다. 켜 두면 투기장 상대의 이름과 서버가 자동으로 그 사이트로 전송됩니다. 기본은 꺼짐입니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="상대의 정보가 도착하면 이름과 서버로 게임사 캐릭터 정보실(aion2.plaync.com)에서 장비를 찾아 창으로 보여 줍니다. 한 판에 한 번만 뜹니다. 켜 두면 투기장 상대의 이름과 서버가 그 사이트로 전송됩니다. 기본은 꺼짐입니다." />
                         </StackPanel>
                     </Border>
-                    <!-- Alert sounds the user adds: they follow the built-in ones in the "알림음" list of every alert -->
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="내 알림음" Style="{StaticResource Section}" />
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="WAV나 MP3 파일을 넣으면 모든 알림의 &quot;알림음&quot; 목록 끝에 11번, 12번... 으로 나옵니다. 파일은 1MB까지, 소리는 처음 3초만 납니다. 넣은 파일은 이 PC의 앱 폴더에 복사되니 원본을 지워도 됩니다. 지우면 그 소리를 쓰던 알림은 처음 소리로 돌아갑니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="WAV·MP3 파일(1MB까지, 처음 3초만 재생)을 넣으면 모든 알림의 &quot;알림음&quot; 목록 끝에 11번, 12번…으로 나옵니다. 파일은 이 PC에 복사되니 원본을 지워도 됩니다. 지우면 그 소리를 쓰던 알림은 처음 소리로 돌아갑니다." />
                             <StackPanel x:Name="CustomSoundList" Margin="0,6,0,0" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button x:Name="AddSoundButton" Content="파일 추가..." Click="OnAddSound" />
@@ -699,7 +733,6 @@
                     </Border>
                         </StackPanel>
                         <StackPanel x:Name="PageData" Visibility="Collapsed">
-                    <!-- Data sending -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="데이터 보내기" Style="{StaticResource Section}" />
@@ -714,20 +747,19 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Window records: the finished hours of the ranking clock, sent to the collection server only with consent -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="구간 기록 보내기" Style="{StaticResource Section}" />
                             <CheckBox x:Name="UploadWindows" Content="내 구간 기록을 서버로 보내는 데 동의합니다" Click="OnUploadWindows" />
                             <TextBlock Style="{StaticResource Note}"
-                                       Text="한 시간(랭킹 초기화 시각 기준)이 끝날 때마다 포인트 변화와 처치·사망 기록(시각, 종류, 포인트, 상대의 서버)을 내 캐릭터 이름·서버와 함께 보냅니다. 상대 이름은 보내지 않습니다. 변화가 없던 구간은 보내지 않습니다." />
+                                       Text="한 시간(랭킹 초기화 시각 기준)이 끝날 때마다 포인트 변화와 처치·사망 기록(시각, 종류, 포인트, 상대의 서버)을 내 캐릭터 이름·서버와 함께 보냅니다. 상대 이름은 보내지 않고, 변화가 없던 구간도 보내지 않습니다." />
                             <TextBlock Style="{StaticResource Note}"
                                        Text="서버의 기록은 보낸 앱만 읽을 수 있습니다. 웹사이트 등에 보여 주게 되면 그 전에 다시 알리고 동의를 받습니다. 동의하지 않아도 다른 기능은 그대로 쓰고, 언제든 끄고 보낸 기록을 지울 수 있습니다." />
                             <TextBlock Style="{StaticResource Note}">
                                 <Hyperlink Click="OnHelpWindows">자세한 설명 (사용 설명서)</Hyperlink>
                                  · <Hyperlink NavigateUri="https://github.com/A2Rank/releases/blob/main/PRIVACY.md" RequestNavigate="OnLink">개인정보 처리방침</Hyperlink> · <Hyperlink NavigateUri="https://github.com/A2Rank/releases/blob/main/TERMS.md" RequestNavigate="OnLink">이용 안내</Hyperlink>
                             </TextBlock>
-                            <TextBlock x:Name="UploadStatus" Style="{StaticResource Note}" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock x:Name="UploadStatus" Style="{StaticResource Note}" Foreground="{DynamicResource AccentBrush}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button Content="내 기록 보기" Click="OnShowRecords" Style="{StaticResource AccentButton}"
                                         ToolTip="서버에 저장된 구간 기록과 처치·사망 (메인 창의 시계 아이콘과 같습니다)" />
@@ -736,7 +768,13 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- How long the other players' names stay on this PC -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="내 기록 화면" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="AbyssInRecords" Content="구간마다 얻은 어비스 포인트 표시 (랭포 기준 / 어포 기준 버튼)" Click="OnChanged" />
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="내 PC의 기록 보관" Style="{StaticResource Section}" />
@@ -748,11 +786,10 @@
                                 <RadioButton x:Name="KeepForever" GroupName="Keep" Content="계속 (기본)" Click="OnKeepDays" />
                             </StackPanel>
                             <TextBlock Style="{StaticResource Note}"
-                                       Text="7일·30일을 고르면 그 기간이 지난 처치 기록과 구간 사본을 지웁니다. 계속 보관해도 처치 기록이 15만 건을 넘으면 오래된 것부터 지웁니다." />
+                                       Text="7일·30일은 그 기간이 지난 처치 기록과 구간 사본을 지웁니다. 계속 보관해도 처치 기록이 15만 건을 넘으면 오래된 것부터 지웁니다." />
                         </StackPanel>
                     </Border>
 
-                    <!-- Records -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="기록 파일" Style="{StaticResource Section}" />
@@ -763,14 +800,12 @@
                                         ToolTip="기록 파일이 저장되는 폴더를 엽니다" />
                                 <Button x:Name="RecordOffButton" Content="저장 끄기" Click="OnRecordOff" Margin="6,0,0,0" />
                             </StackPanel>
-                            <TextBlock Text="폴더를 고르면 그때부터, 포인트가 오르내린 구간이 끝날 때마다 캐릭터·날짜별 CSV 파일(랭킹포인트_…)에 한 줄씩 추가합니다. 처치·사망·결투는 따로 처치사망_… 파일에 상대 이름과 함께 남습니다."
+                            <TextBlock Text="고른 폴더에 구간이 끝날 때마다 캐릭터·날짜별 CSV(랭킹포인트_…)에 한 줄씩 추가합니다. 처치·사망·결투는 따로 처치사망_… 파일에 상대 이름과 함께 남습니다."
                                        Style="{StaticResource Note}" />
                         </StackPanel>
                     </Border>
-
                         </StackPanel>
                         <StackPanel x:Name="PageInfo" Visibility="Collapsed">
-                    <!-- Updates -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="업데이트" Style="{StaticResource Section}" />
@@ -780,7 +815,7 @@
                                 <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
                             </DockPanel>
                             <CheckBox x:Name="AutoUpdate" Content="자동 업데이트 (실행할 때와 6시간마다 확인해서 내려받기)" Click="OnChanged" Margin="0,10,0,3" />
-                            <TextBlock Text="내려받은 새 버전은 [적용하고 다시 시작]을 누르거나 앱을 종료할 때 적용됩니다. 측정 중에는 저절로 다시 시작하지 않습니다."
+                            <TextBlock Text="내려받은 새 버전은 [적용하고 다시 시작]을 누르거나 앱을 끝낼 때 적용됩니다. 측정 중에는 저절로 다시 시작하지 않습니다."
                                        Style="{StaticResource Note}" />
                             <TextBlock x:Name="NewNotesText" Style="{StaticResource Note}" Visibility="Collapsed">
                                 <Hyperlink Click="OnShowNewNotes">새 버전의 변경 내용 보기</Hyperlink>
@@ -792,7 +827,19 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Contact -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="추가기능 건의" Style="{StaticResource Section}" />
+                            <TextBlock Text="있었으면 하는 기능을 적어 보내 주세요 (500자까지, 답장은 하지 않습니다). 문의와 같은 방식으로 서버에 전달됩니다." Style="{StaticResource Note}" />
+                            <TextBox x:Name="SuggestBox" MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="130" Margin="0,6,0,0"
+                                     VerticalScrollBarVisibility="Auto" TextChanged="OnSuggestChanged" />
+                            <DockPanel Margin="0,6,0,0">
+                                <Button x:Name="SuggestButton" DockPanel.Dock="Right" Content="보내기" Click="OnSuggest" MinWidth="80" IsEnabled="False" />
+                                <TextBlock x:Name="SuggestStatus" Text="0 / 500" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="문의" Style="{StaticResource Section}" />
@@ -804,7 +851,6 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-
                         </StackPanel>
                 </StackPanel>
             </ScrollViewer>

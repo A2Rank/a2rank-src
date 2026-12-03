@@ -69,7 +69,7 @@ public sealed class TargetWatcher
                 lock (_lock)
                 {
                     if (_known.Count >= MaxKnown) _known.Clear();
-                    _known[m.RawId] = new TargetedPlayer(m.ClassCode, m.Name);
+                    _known[m.RawId] = new TargetedPlayer(m.ClassCode, m.Name, 0, m.Server, m.Race);
                     if (_entityOf.Count >= MaxKnown) _entityOf.Clear();
                     _entityOf[m.RawId] = m.Entity;
                     if (_whoOf.Count >= MaxKnown) _whoOf.Clear();
@@ -131,7 +131,7 @@ public sealed class TargetWatcher
         {
             if (_known.TryGetValue(raw, out var k) && k.ClassCode != 0) return null;
             if (_known.Count >= MaxKnown) _known.Clear();
-            _known[raw] = new TargetedPlayer(cls, k?.Name ?? "");
+            _known[raw] = new TargetedPlayer(cls, k?.Name ?? "", 0, k?.Server ?? 0, k?.Race ?? 0);
             if (_awaiting == raw) { _awaiting = 0; return _known[raw] with { Id = raw }; }   // the one I aim at was not known yet: tell now
         }
         return null;
