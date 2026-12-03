@@ -1267,6 +1267,12 @@ public sealed class Controller : IDisposable
     }
 
     /// <summary>The list window of the aimed enemy's buffs (ver2): shown while the setting is on, redrawn every 100 ms.</summary>
+#if DEVBUILD
+    private uint _loggedAim;
+    private DateTimeOffset _loggedAimAt;
+    private bool _loggedAimDone;
+#endif
+
     private void UpdateBuffBoard()
     {
         if (!Settings.TargetBuffBoard || !ShowOverlays) { if (_buffBoard.IsVisible) _buffBoard.Hide(); return; }
@@ -1281,6 +1287,21 @@ public sealed class Controller : IDisposable
         var now = DateTimeOffset.Now;
         var lines = _buffs.Snapshot(_targets.Aimed, now, Session.Matcher.IsEnemy, Settings.TargetBuffBoardNames).Select(x => (x.Name, x.Left, x.Total, false)).ToList();
         if (Settings.BuffBoardDebuffs) lines.AddRange(_debuffs.Snapshot(_targets.Aimed, now).Where(x => Settings.BuffBoardDebuffNames.Contains(x.Name)).Select(x => (x.Name, x.Left, x.Total, true)));
+#if DEVBUILD
+        // development: why a buff is missing on the board is read from this (who was aimed, was he an enemy, which buffs were known at the moment of the aim and 1.5 s later)
+        if (_targets.Aimed != _loggedAim)
+        {
+            _loggedAim = _targets.Aimed;
+            _loggedAimAt = now;
+            _loggedAimDone = false;
+            if (_loggedAim != 0) Log.Write($"buff board: aimed {_loggedAim} {(_targets.AimedPlayer is { } ap ? ap.Name : "?")} enemy={Session.Matcher.IsEnemy(_loggedAim)} buffs=[{string.Join(", ", lines.Select(x => $"{x.Name} {x.Left:0.0}s"))}]");
+        }
+        else if (!_loggedAimDone && _loggedAim != 0 && now - _loggedAimAt > TimeSpan.FromSeconds(1.5))
+        {
+            _loggedAimDone = true;
+            Log.Write($"buff board: aimed {_loggedAim} after 1.5 s: buffs=[{string.Join(", ", lines.Select(x => $"{x.Name} {x.Left:0.0}s"))}]");
+        }
+#endif
         bool landed = Settings.BuffBoardOrder == 1;   // debuffs on top, buffs below; in each the shortest first, or the oldest first (it does not move while others come and go)
         lines = [.. lines.OrderBy(x => x.Item4 ? 0 : 1).ThenBy(x => landed ? x.Left - x.Total : x.Left).ThenBy(x => x.Name, StringComparer.Ordinal)];
         _buffBoard.TextSize = Settings.BuffBoardFontSize;

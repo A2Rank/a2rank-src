@@ -14,7 +14,7 @@ public static class Theme
     public static readonly ThemeDef[] All =
     [
         new(Default, "#0F141A", "#2DD4BF", "#4ADE80", "#F87171", "#FBBF24"),
-        new("블랙", "#000000", "#F5F5F5", "#4ADE80", "#F87171", "#FBBF24"),
+        new("블랙", "#000000", "#2DD4BF", "#4ADE80", "#F87171", "#FBBF24"),
         new("화이트", "#F8FAFC", "#0D9488", "#15803D", "#DC2626", "#B45309"),
         new("핑크", "#2A1420", "#F472B6", "#86EFAC", "#FDA4AF", "#FCD34D"),
         new("보라", "#171230", "#C084FC", "#4ADE80", "#FB7185", "#FBBF24"),

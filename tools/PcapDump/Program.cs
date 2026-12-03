@@ -11,6 +11,31 @@ if (args.Length == 0)
     Console.Error.WriteLine("usage: PcapDump <file.pcap> [search text ...]");
     return 1;
 }
+if (args.Length >= 2 && args[0] == "--buff-replay")
+{
+    BuffReplay.Run(args[1], args.Length > 2 ? args[2] : null, Console.Out);
+    return 0;
+}
+if (args.Length >= 2 && args[0] == "--buff-stats")
+{
+    BuffStats.Run(args.Skip(1), Console.Out);
+    return 0;
+}
+if (args.Length >= 2 && args[0] == "--offset-trace")
+{
+    OffsetTrace.Run(args[1], Console.Out);
+    return 0;
+}
+if (args.Length >= 2 && args[0] == "--stamp-check")
+{
+    StampCheck.Run(args[1], Console.Out);
+    return 0;
+}
+if (args.Length >= 2 && args[0] == "--snapshot-check")
+{
+    SnapshotCheck.Run(args.Skip(1), Console.Out);
+    return 0;
+}
 if (args.Length >= 1 && args[0] == "--near-points")
 {
     NearPoints.Run(args.Skip(1), Console.Out);

@@ -97,8 +97,8 @@ public class BuffWatcherTests
         w.Observe(Effect(Enemy, 152300501, duration: 6000), Enemy, T0.AddSeconds(1), IsEnemy);
         var list = w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy);
         Assert.Equal(["강인함", "빙설의 갑주"], list.Select(x => x.Name));
-        Assert.Equal(3, list[0].Left, 3);
-        Assert.Equal(5, list[0].Total, 3);
+        Assert.Equal(3.3, list[0].Left, 3);    // 3 s + the 0.3 s the game shows more
+        Assert.Equal(5.3, list[0].Total, 3);
         Assert.Empty(w.Snapshot(null, T0.AddSeconds(2), IsEnemy));            // not aimed
         Assert.Empty(w.Snapshot(Friend, T0.AddSeconds(2), IsEnemy));          // not an enemy
         Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(5.5), IsEnemy));        // one is over
@@ -112,5 +112,104 @@ public class BuffWatcherTests
         Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy));
         w.Observe(new DamageMessage(Enemy, Enemy, 4, 10000, 26304, [], 1541000413), Enemy, T0.AddSeconds(2.6), IsEnemy);
         Assert.Empty(w.Snapshot(Enemy, T0.AddSeconds(2.7), IsEnemy));
+    }
+
+    private static EffectAppliedMessage WithHandle(uint target, uint effect, uint handle, uint duration = 3000) => new(target, target, effect, duration, 0x13, handle, 0);
+    private static EffectEndedMessage Ended(uint target, params uint[] handles) => new(target, [.. handles.Select(h => (h, (byte)1))]);
+
+    [Fact]
+    public void The_end_message_takes_a_buff_off_the_list_when_it_ends_early()
+    {
+        var w = new BuffWatcher();
+        w.Observe(WithHandle(Enemy, 172700201, 77), Enemy, T0, IsEnemy);
+        Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(1), IsEnemy));
+        w.Observe(Ended(Enemy, 77), Enemy, T0.AddSeconds(1.2), IsEnemy);          // ended by something else after 1.2 s
+        Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(1.4), IsEnemy));            // (the half second the game shows more is still counted)
+        Assert.Empty(w.Snapshot(Enemy, T0.AddSeconds(1.6), IsEnemy));
+    }
+
+    [Fact]
+    public void An_end_message_of_another_handle_or_another_player_changes_nothing()
+    {
+        var w = new BuffWatcher();
+        w.Observe(WithHandle(Enemy, 172700201, 77), Enemy, T0, IsEnemy);
+        w.Observe(Ended(Enemy, 78), Enemy, T0.AddSeconds(0.5), IsEnemy);
+        w.Observe(Ended(Friend, 77), Enemy, T0.AddSeconds(0.5), IsEnemy);
+        Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy));
+    }
+
+    [Fact]
+    public void The_two_effects_of_one_cast_end_the_buff_when_both_are_gone()
+    {
+        var w = new BuffWatcher();
+        w.Observe(WithHandle(Enemy, 172700201, 77), Enemy, T0, IsEnemy);
+        w.Observe(WithHandle(Enemy, 172700001, 78), Enemy, T0.AddSeconds(0.05), IsEnemy);
+        w.Observe(Ended(Enemy, 77), Enemy, T0.AddSeconds(0.3), IsEnemy);         // one of them is replaced
+        Assert.Single(w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy));
+        w.Observe(Ended(Enemy, 78), Enemy, T0.AddSeconds(2.5), IsEnemy);
+        Assert.Empty(w.Snapshot(Enemy, T0.AddSeconds(3), IsEnemy));
+    }
+
+    [Fact]
+    public void A_player_who_comes_into_view_with_a_buff_has_it_on_the_list_and_is_not_told_by_sound()
+    {
+        var w = new BuffWatcher();
+        var seen = new IdentityMessage(Enemy, "적", 60, 2, 2004, Effects: [new EffectAppliedMessage(Enemy, Enemy, 113800401, 3000, 0x13, 5, 0)]);
+        Assert.Null(w.Observe(seen, Enemy, T0, IsEnemy));
+        var list = w.Snapshot(Enemy, T0.AddSeconds(1), IsEnemy);
+        Assert.Equal("근성", Assert.Single(list).Name);
+        Assert.Null(w.Observe(Other, Friend, T0.AddSeconds(1.1), IsEnemy));
+        Assert.Null(w.Observe(Other, Enemy, T0.AddSeconds(1.2), IsEnemy));       // aimed at him again: no sound for a buff whose time is not known
+        w.Observe(Ended(Enemy, 5), Enemy, T0.AddSeconds(1.5), IsEnemy);
+        Assert.Empty(w.Snapshot(Enemy, T0.AddSeconds(2), IsEnemy));
+    }
+
+    [Fact]
+    public void The_time_left_of_a_buff_that_a_player_brought_into_view_comes_from_the_end_stamp()
+    {
+        var w = new BuffWatcher();
+        const long Skew = 1520;   // the server clock is 1.52 s ahead of mine: every effect that lands tells (end stamp - arrival - duration) = this
+        for (int i = 0; i < 10; i++)
+        {
+            var t = T0.AddSeconds(-20 + i);
+            w.Observe(new EffectAppliedMessage(Friend, Friend, 100000311, 3000, 0x13, (uint)(i + 1), t.ToUnixTimeMilliseconds() + 3000 + Skew), null, t, IsEnemy);
+        }
+        // he comes into view with a 구원 that has 1.2 s left (3 s long)
+        long end = T0.ToUnixTimeMilliseconds() + 1200 + Skew;
+        w.Observe(new IdentityMessage(Enemy, "적", 60, 2, 2004, Effects: [new EffectAppliedMessage(Enemy, Enemy, 172700201, 3000, 0x13, 40, end)]), Enemy, T0, IsEnemy);
+        var list = w.Snapshot(Enemy, T0, IsEnemy);
+        Assert.Equal(1.2 + BuffWatcher.DisplayLag.TotalSeconds, Assert.Single(list).Left, 2);
+    }
+
+    [Fact]
+    public void A_buff_brought_into_view_that_is_already_over_by_its_stamp_is_not_listed()
+    {
+        var w = new BuffWatcher();
+        for (int i = 0; i < 10; i++)
+        {
+            var t = T0.AddSeconds(-20 + i);
+            w.Observe(new EffectAppliedMessage(Friend, Friend, 100000311, 3000, 0x13, (uint)(i + 1), t.ToUnixTimeMilliseconds() + 3000 + 1520), null, t, IsEnemy);
+        }
+        long end = T0.ToUnixTimeMilliseconds() - 2000 + 1520;
+        w.Observe(new IdentityMessage(Enemy, "적", 60, 2, 2004, Effects: [new EffectAppliedMessage(Enemy, Enemy, 172700201, 3000, 0x13, 40, end)]), Enemy, T0, IsEnemy);
+        Assert.Empty(w.Snapshot(Enemy, T0.AddSeconds(0.1), IsEnemy));
+    }
+
+    [Fact]
+    public void A_buff_that_lands_again_while_the_first_still_runs_is_not_told_again()
+    {
+        var w = new BuffWatcher();
+        Assert.Equal("강인함", w.Observe(Effect(Enemy, 100200101, duration: 7000), Enemy, T0, IsEnemy));
+        Assert.Null(w.Observe(Effect(Enemy, 100200101, duration: 7000), Enemy, T0.AddSeconds(3), IsEnemy));            // renewed after 3 s: no sound
+        Assert.Equal("강인함", w.Observe(Effect(Enemy, 100200101, duration: 7000), Enemy, T0.AddSeconds(11), IsEnemy)); // after it was over: a new one
+    }
+
+    [Fact]
+    public void A_renewal_is_not_told_when_the_end_message_of_the_first_comes_before_it()
+    {
+        var w = new BuffWatcher();
+        Assert.Equal("강인함", w.Observe(WithHandle(Enemy, 100200101, 5, 7000), Enemy, T0, IsEnemy));
+        w.Observe(Ended(Enemy, 5), Enemy, T0.AddSeconds(2), IsEnemy);                                       // replaced: its end comes first
+        Assert.Null(w.Observe(WithHandle(Enemy, 100200101, 6, 7000), Enemy, T0.AddSeconds(2.05), IsEnemy));
     }
 }

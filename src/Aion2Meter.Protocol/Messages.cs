@@ -78,8 +78,9 @@ public sealed record DodgeMessage(uint Target, uint Source, uint Stamp = 0) : Ga
 /// 45 36: who an entity is. <paramref name="RawId"/> is the two bytes after the opcode as a plain u16: the number a target message (35 38) uses (the varint <paramref name="Entity"/> is what hits use).
 /// <paramref name="ClassCode"/>: the message lists the character's class skills as numbers 11790000 + 1 ...; their first two digits are the class (11 검성, 12 수호성, 13 살성, 14 궁성, 15 마도성, 16 정령성, 17 치유성, 18 호법성, 19 권성), 0 when none is found
 /// (267 of 267 players whose class was known from their skills came out right, 2026-11-22).
+/// <paramref name="Effects"/>: the effects the player already has when he comes into view (the same entries as 2A 38, found by their shape: kind, handle, id, duration, 0, time, source), as <see cref="EffectAppliedMessage"/> on this entity.
 /// </summary>
-public sealed record IdentityMessage(uint Entity, string Name, int Level, int Race, ushort Server, ushort RawId = 0, int ClassCode = 0, uint CharacterId = 0) : GameMessage;
+public sealed record IdentityMessage(uint Entity, string Name, int Level, int Race, ushort Server, ushort RawId = 0, int ClassCode = 0, uint CharacterId = 0, IReadOnlyList<EffectAppliedMessage>? Effects = null) : GameMessage;
 
 /// <summary>
 /// My target (docs/PROTOCOL.md): 34 38 with three zero bytes and the entity number (u16 for a player, 3-4 bytes for a monster) arrives 20-50 ms after my click, <paramref name="Select"/> = true;
@@ -121,7 +122,13 @@ public sealed record EffectMessage(uint Target, uint Source, uint SkillKey, bool
 /// gave it times 10 plus its number (183300301 = skill 18330030 [마르쿠탄의 분노], effect 1; the generic ones such as 100000311 = 기절 are not a skill of their own).
 /// Checked with 마르쿠탄의 분노 on a monster: stun 3000 ms (100000311), 받는 치유량 감소 10000 ms (183300301), a third 5000 ms (187800011); the removal of each comes 3.0 s, 10.0 s and 5.1 s later as `2c 38` with the handle. docs/PROTOCOL.md §3.9.
 /// </summary>
-public sealed record EffectAppliedMessage(uint Target, uint Source, uint EffectId, uint DurationMs, byte Kind) : GameMessage;
+public sealed record EffectAppliedMessage(uint Target, uint Source, uint EffectId, uint DurationMs, byte Kind, uint Handle = 0, long StartMs = 0) : GameMessage;
+
+/// <summary>
+/// 2C 38: effects of <paramref name="Target"/> ended (<c>[target][count]</c> then per effect <c>[00][handle varint][reason byte]</c>): the handle is the one of its 2A 38. It comes when the time is up (3.0 s after a 3000 ms effect; reason 01 / 07 / 10 seen)
+/// and also when the effect ends earlier. Messages of another shape (07 with more bytes) are not read.
+/// </summary>
+public sealed record EffectEndedMessage(uint Target, IReadOnlyList<(uint Handle, byte Reason)> Ended) : GameMessage;
 
 /// <summary>
 /// 41 36: something appeared near me (entity number); a summon names its owner in this message ("신성한 기운 [아라]"). <paramref name="Owner"/> is that name,
@@ -196,6 +203,7 @@ public static class MessageParser
                 (0x41, 0x36) => ParseSpawn(m),
                 (0x05, 0x38) => ParsePeriodic(m),
                 (0x2A, 0x38) => ParseEffectApplied(m),
+                (0x2C, 0x38) => ParseEffectEnded(m),
                 (0x08, 0x92) => ParsePartyJoin(m),
                 (0x01, 0x91) => ParseFieldBoss(m),
                 (0x07, 0xE3) => ParseEventSchedule(m),
@@ -540,12 +548,55 @@ public static class MessageParser
         if (r.Byte() == 0) return null;
         byte kind = r.Byte();
         if (kind is not (0x11 or 0x13)) return null;
-        r.Varint();
+        uint handle = r.Varint();
         uint effect = r.UInt32(), duration = r.UInt32();
         r.UInt32();
-        r.UInt64();
+        long start = (long)r.UInt64();
         uint source = r.Varint();
-        return effect == 0 ? null : new EffectAppliedMessage(target, source, effect, duration, kind);
+        return effect == 0 ? null : new EffectAppliedMessage(target, source, effect, duration, kind, handle, start);
+    }
+
+    // 2c 38: target varint, count, then count x (00, handle varint, reason byte) and nothing after
+    private static EffectEndedMessage? ParseEffectEnded(ReadOnlySpan<byte> m)
+    {
+        var r = new ByteReader(m, 2);
+        uint target = r.Varint();
+        int count = r.Byte();
+        if (count is 0 or > 32) return null;
+        var list = new List<(uint, byte)>(count);
+        for (int i = 0; i < count; i++)
+        {
+            if (r.Byte() != 0) return null;
+            uint handle = r.Varint();
+            list.Add((handle, r.Byte()));
+        }
+        return r.Position == m.Length ? new EffectEndedMessage(target, list) : null;
+    }
+
+    private const long MinStampMs = 1_700_000_000_000, MaxStampMs = 2_100_000_000_000;
+
+    /// <summary>The effects in an identity message (a player who comes into view with them): [kind 11|13][handle varint][u32 id][u32 duration][u32 0][u64 time ms][source varint]; the time (a date between 2023 and 2036) makes the shape strict.</summary>
+    private static List<EffectAppliedMessage>? ScanEffects(ReadOnlySpan<byte> m, uint entity)
+    {
+        List<EffectAppliedMessage>? list = null;
+        for (int pos = 6; pos + 24 <= m.Length; pos++)
+        {
+            if (m[pos] is not (0x11 or 0x13)) continue;
+            try
+            {
+                var r = new ByteReader(m, pos + 1);
+                uint handle = r.Varint();
+                if (handle == 0 || r.Position - pos > 4) continue;
+                uint id = r.UInt32(), duration = r.UInt32(), zero = r.UInt32();
+                long time = (long)r.UInt64();
+                if (zero != 0 || id < 10000 || time is < MinStampMs or > MaxStampMs) continue;
+                uint source = r.Varint();
+                (list ??= []).Add(new EffectAppliedMessage(entity, source, id, duration, m[pos], handle, time));
+                pos = r.Position - 1;
+            }
+            catch (ProtocolException) { }
+        }
+        return list;
     }
 
     // 41 36: entity varint, `5f` and three more bytes, then either `01 <length> <owner name>` (a summon of a player: 5f 00 00 00 01 06 ec9584eb9dbc = 아라) or a single `00`
@@ -758,7 +809,7 @@ public static class MessageParser
         int race = r.Byte();
         if (name.Length == 0 || race is not (1 or 2) || level is < 1 or > 100) return null;
         ushort rawId = m.Length >= 4 ? BinaryPrimitives.ReadUInt16LittleEndian(m[2..]) : (ushort)0;
-        return new IdentityMessage(entity, name, level, race, FindServer(m, r.Position, race), rawId, ClassOf(m), FindCharacterId(m, race));
+        return new IdentityMessage(entity, name, level, race, FindServer(m, r.Position, race), rawId, ClassOf(m), FindCharacterId(m, race), ScanEffects(m, entity));
     }
 
     // The server code has no fixed offset: u16 code, the same u16 8 bytes later, then guild string + u16 race.

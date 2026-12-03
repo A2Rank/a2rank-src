@@ -549,6 +549,30 @@ public class DebuffWatcherTests
     }
 
     [Fact]
+    public void Reads_the_handle_and_the_time_stamp_of_an_effect()
+    {
+        var m = Assert.IsType<EffectAppliedMessage>(MessageParser.Parse(Convert.FromHexString("2a38e4d402011303cb99310b881300000000000084e2cd0da2010000f74410618f1e0100b8b995468017f44700702f45")));
+        Assert.Equal(3u, m.Handle);
+        Assert.Equal(0x1a20dcde284L, m.StartMs);
+    }
+
+    [Theory]
+    [InlineData("2c38ae700100db0d01", 14382u, new[] { 1755u })]                                   // 근성 on a 검성 ended after 3.05 s (2026-12-04 00:04:55)
+    [InlineData("2c38e4340200b61e0100b41e01", 6756u, new[] { 3894u, 3892u })]                      // two at once
+    public void Reads_which_effects_ended(string hex, uint target, uint[] handles)
+    {
+        var m = Assert.IsType<EffectEndedMessage>(MessageParser.Parse(Convert.FromHexString(hex)));
+        Assert.Equal(target, m.Target);
+        Assert.Equal(handles, m.Ended.Select(x => x.Handle));
+    }
+
+    [Fact]
+    public void An_end_message_with_bytes_left_over_is_not_read()
+    {
+        Assert.Null(MessageParser.Parse(Convert.FromHexString("2c38f4660507ddbd010bf466ba5ec80069ca424e07dbbd010bf466")));
+    }
+
+    [Fact]
     public void An_effect_id_is_named_by_the_skill_that_gave_it()
     {
         Assert.Equal("기절", EffectNames.Name(100000311));
