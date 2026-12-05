@@ -381,6 +381,37 @@ public partial class SettingsWindow : Window
         _controller.SetBuffBoardFontSize(e.NewValue);
     }
 
+    private void OnMarkAlertChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        MarkAlertVolumeSlider.IsEnabled = MarkAlert.IsChecked == true;
+        _controller.SetMarkAlert(MarkAlert.IsChecked == true, (int)MarkAlertVolumeSlider.Value);
+    }
+
+    private void OnMarkAlertVolume(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (MarkAlertVolumeText is null) return; // during InitializeComponent
+        MarkAlertVolumeText.Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+        _controller.SetMarkAlert(MarkAlert.IsChecked == true, (int)e.NewValue);
+    }
+
+    private void OnMarkAlertTest(object sender, MouseButtonEventArgs e) => _controller.PlayMarkAlertPreview();
+
+    private void OnMarkBoardFontSize(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (MarkBoardFontText is null) return; // during InitializeComponent
+        MarkBoardFontText.Text = $"{e.NewValue:0.#}";
+        if (_loading) return;
+        _controller.SetMarkBoardFontSize(e.NewValue);
+    }
+
+    private void OnMarkBoardChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetMarkBoard(ShowMarkBoard.IsChecked == true, MarkBoardAlwaysThrough.IsChecked == true);
+    }
+
     private void OnBuffBoardOrderChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || BuffBoardOrder.SelectedIndex < 0) return;
@@ -483,6 +514,14 @@ public partial class SettingsWindow : Window
             }
         foreach (var box in TargetBuffBoardList.Children.OfType<CheckBox>()) box.IsChecked = s.TargetBuffBoardNames.Contains((string)box.Content);
         TargetBuffBoard.IsChecked = s.TargetBuffBoard;
+        ShowMarkBoard.IsChecked = s.ShowMarkBoard;
+        MarkBoardAlwaysThrough.IsChecked = s.MarkBoardAlwaysThrough;
+        if (MarkBoardFontSlider.Value != s.MarkBoardFontSize) MarkBoardFontSlider.Value = s.MarkBoardFontSize;
+        MarkBoardFontText.Text = $"{s.MarkBoardFontSize:0.#}";
+        MarkAlert.IsChecked = s.MarkAlert;
+        MarkAlertVolumeSlider.IsEnabled = s.MarkAlert;
+        if (MarkAlertVolumeSlider.Value != s.MarkAlertVolume) MarkAlertVolumeSlider.Value = s.MarkAlertVolume;
+        MarkAlertVolumeText.Text = $"{s.MarkAlertVolume}%";
         BuffBoardAlwaysThrough.IsChecked = s.BuffBoardAlwaysThrough;
         ArenaAutoInfo.IsChecked = s.ArenaAutoInfo;
         BuffBoardDebuffs.IsChecked = s.BuffBoardDebuffs;

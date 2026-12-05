@@ -28,6 +28,8 @@ public sealed class Controller : IDisposable
     private readonly KillListWindow _killList;
     private readonly LiveCombatWindow _live;
     private readonly BuffBoardWindow _buffBoard = new();
+    private readonly MarkBoardWindow _markBoard = new();
+    private readonly MarkBoard _marks = new();
     private readonly ReleaseWindow _release;
     private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon? _tray;
@@ -132,6 +134,11 @@ public sealed class Controller : IDisposable
             (Settings.LiveWidth, Settings.LiveHeight) = (330, 380);
             (_live.Width, _live.Height) = (330, 380);
             if (Settings.ShowLive) ToggleLive(); else SaveSettings();
+        };
+        _markBoard.Dragged += () =>
+        {
+            (Settings.MarkBoardLeft, Settings.MarkBoardTop) = (_markBoard.Left, _markBoard.Top);
+            SaveSettings();
         };
         _buffBoard.Dragged += () =>
         {
@@ -279,6 +286,7 @@ public sealed class Controller : IDisposable
 
     /// <summary>The buff list window lets the mouse through: as the other windows do, and also when click-through is set to the main window only if its own exception is ticked.</summary>
     private bool BoardThrough => _passthrough && (!Settings.PassthroughMainOnly || Settings.BuffBoardAlwaysThrough);
+    private bool MarkThrough => _passthrough && (!Settings.PassthroughMainOnly || Settings.MarkBoardAlwaysThrough);
 
     public void SetPassthrough(bool on)
     {
@@ -289,6 +297,7 @@ public sealed class Controller : IDisposable
         Native.SetClickThrough(_killList, ThroughOthers);
         Native.SetClickThrough(_live, ThroughOthers);
         Native.SetClickThrough(_buffBoard, BoardThrough);
+        Native.SetClickThrough(_markBoard, MarkThrough);
         if (on && _overlay.IsVisible)
         {
             _release.Place(_overlay.PassButtonBounds);
@@ -466,6 +475,7 @@ public sealed class Controller : IDisposable
         Application.Current.Resources["KillListPanelBrush"] = PanelBrush(color, killList);
         // the buff board: like the live window, but while it lets the mouse through it takes the opacity of the main window (only the background: the writing stays clear)
         Application.Current.Resources["BuffBoardPanelBrush"] = PanelBrush(color, BoardThrough ? overlay : (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
+        Application.Current.Resources["MarkBoardPanelBrush"] = PanelBrush(color, MarkThrough ? overlay : (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
         _overlay.SetBackground(Settings.BackgroundImage is { Length: > 0 } bg ? Path.Combine(Paths.Root, bg) : null, Settings.BackgroundImageDim, overlay, Settings.BackgroundX, Settings.BackgroundY, Settings.BackgroundZoom);
         Application.Current.Resources["LivePanelBrush"] = PanelBrush(color, (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
     }
@@ -898,6 +908,7 @@ public sealed class Controller : IDisposable
         Native.SetClickThrough(_killList, ThroughOthers);
         Native.SetClickThrough(_live, ThroughOthers);
         Native.SetClickThrough(_buffBoard, BoardThrough);
+        Native.SetClickThrough(_markBoard, MarkThrough);
         ApplyPanelOpacity();
         CheckGameFocus();
         ApplyPerformance();
@@ -952,6 +963,10 @@ public sealed class Controller : IDisposable
             {
                 Session.Handle(e);
                 if (e is MessageEvent { Message: var arenaMessage }) AutoArenaInfo(arenaMessage);
+                if (e is MessageEvent { Message: PartyEndedMessage ended }) Log.Write($"party ended: reason {ended.Reason}");
+                if (e is MessageEvent { Message: MarkMessage or PartyEndedMessage or PartyFormedMessage } && _marks.Observe(((MessageEvent)e).Message)) _marksChanged = true;
+                if (_marks.PartyState(Session.Party.Size > 0, Session.Party.SelfLeft)) _marksChanged = true;
+                if (Settings.MarkAlert && e is MessageEvent { Message: var nearMessage } && _marks.Appeared(nearMessage, Session.Matcher.SelfEntity ?? 0, e.Time) is { } near) OnMarkedNear(near.Label, near.Name);
                 if (Settings.SelfBuffAlert && e is MessageEvent { Message: var selfBuffMessage } && _buffs.ObserveSelf(selfBuffMessage, Session.Matcher.SelfEntity, e.Time) is { } ownBuff) OnSelfBuff(ownBuff);
                 if ((Settings.TargetBuffAlert || Settings.TargetBuffBoard) && e is MessageEvent { Message: var buffMessage } && _buffs.Observe(buffMessage, _targets.Aimed, e.Time, Session.Matcher.IsEnemy) is { } buff) OnTargetBuff(buff);
                 if (e is MessageEvent { Message: var message } && _debuffs.Observe(message, Session.Matcher.SelfEntity, e.Time, Session.Matcher.IsEnemy, Settings.TargetDebuffAlert ? _targets.Aimed : (uint?)null, n => Settings.TargetDebuffNames.Contains(n)) is { } debuff) OnDebuff(debuff, _debuffs.LastOnMe);
@@ -962,6 +977,7 @@ public sealed class Controller : IDisposable
             }
         }
         UpdateBuffBoard();
+        UpdateMarkBoard();
         long handledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Perf.Note("handling events", began, 30, handled);
         if (_dirty && Environment.TickCount64 - _refreshedAt >= RefreshGapMs) { _refreshedAt = Environment.TickCount64; Refresh(); }   // a crowd keeps it dirty all the time: at most one redraw per gap
@@ -1045,6 +1061,7 @@ public sealed class Controller : IDisposable
             }
             Native.SetClickThrough(_live, ThroughOthers);
             Native.SetClickThrough(_buffBoard, BoardThrough);
+            Native.SetClickThrough(_markBoard, MarkThrough);
             Refresh(force: true);
         }
         else _live.Hide();
@@ -1249,6 +1266,75 @@ public sealed class Controller : IDisposable
     {
         Settings.ArenaAutoInfo = enabled;
         SaveSettings();
+    }
+
+    private bool _marksChanged = true;
+
+    private readonly List<(string Label, string Name)> _markedNear = [];
+    private readonly System.Windows.Threading.DispatcherTimer _markedNearTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    /// <summary>A marked player came into view: the numbers that come within half a second are said together ("1번, 2번") with the recorded voice (MarkVoice); without the recordings a tone plays instead.</summary>
+    private void OnMarkedNear(string label, string name)
+    {
+        Log.Write($"mark alert: {label} {name}");
+        _markedNear.Add((label, name));
+        if (_markedNearTimer.IsEnabled) return;
+        _markedNearTimer.Tick -= SayMarkedNear;
+        _markedNearTimer.Tick += SayMarkedNear;
+        _markedNearTimer.Start();
+    }
+
+    private void SayMarkedNear(object? sender, EventArgs e)
+    {
+        _markedNearTimer.Stop();
+        var list = _markedNear.ToList();
+        _markedNear.Clear();
+        if (list.Count == 0) return;
+        if (!MarkVoice.Play([.. list.Select(x => x.Label == "0" ? 10 : int.Parse(x.Label))], Settings.MarkAlertVolume)) BossSound.PlayTone(Settings.MarkAlertTone, Settings.MarkAlertVolume);
+        _overlay.ShowBossBanner("징표 " + string.Join(", ", list.Select(x => $"{x.Label}번 {x.Name}")) + " 근처");
+    }
+
+    public void SetMarkAlert(bool enabled, int volume)
+    {
+        (Settings.MarkAlert, Settings.MarkAlertVolume) = (enabled, Math.Clamp(volume, 0, 100));
+        SaveSettings();
+    }
+
+    public void PlayMarkAlertPreview() { if (!MarkVoice.Play([1], Settings.MarkAlertVolume)) BossSound.PlayTone(Settings.MarkAlertTone, Settings.MarkAlertVolume); }
+
+    public void SetMarkBoardFontSize(double size)
+    {
+        Settings.MarkBoardFontSize = Math.Clamp(size, 8, 24);
+        SaveSettings();
+    }
+
+    public void SetMarkBoard(bool enabled, bool alwaysThrough)
+    {
+        (Settings.ShowMarkBoard, Settings.MarkBoardAlwaysThrough) = (enabled, alwaysThrough);
+        Native.SetClickThrough(_markBoard, MarkThrough);
+        ApplyPanelOpacity();
+        SaveSettings();
+        _marksChanged = true;
+        UpdateMarkBoard();
+    }
+
+    /// <summary>The window of the party marks: shown while the setting is on, redrawn when a mark message changed something.</summary>
+    private void UpdateMarkBoard()
+    {
+        if (!Settings.ShowMarkBoard || !ShowOverlays) { if (_markBoard.IsVisible) _markBoard.Hide(); return; }
+        if (!_markBoard.IsVisible)
+        {
+            var area = SystemParameters.WorkArea;
+            _markBoard.Left = Settings.MarkBoardLeft ?? Math.Min(area.Right - _markBoard.Width, _overlay.Left + _overlay.Width + 6);
+            _markBoard.Top = Settings.MarkBoardTop ?? Math.Min(area.Bottom - 200, _overlay.Top + 220);
+            _markBoard.Show();
+            Native.SetClickThrough(_markBoard, MarkThrough);
+            _marksChanged = true;
+        }
+        _markBoard.TextSize = Settings.MarkBoardFontSize;   // (also while no mark changed: the slider moves it)
+        if (!_marksChanged) return;
+        _marksChanged = false;
+        _markBoard.Display(_marks.Snapshot());
     }
 
     public void SetBuffBoardFontSize(double size)

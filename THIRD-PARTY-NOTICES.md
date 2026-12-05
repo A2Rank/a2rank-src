@@ -11,6 +11,7 @@ A2Rank는 아래 오픈소스를 **고치지 않고 그대로** 포함합니다.
 | SQLitePCLRaw 2.1.6 | SQLite 연결 | Apache-2.0 | © 2014-2023 SourceGear, LLC (Eric Sink) |
 | SQLite | 데이터베이스 엔진 | 퍼블릭 도메인 | SQLite 개발자 |
 | Velopack 1.2.161 | 설치와 자동 업데이트 | MIT | © Velopack Ltd, Caelan Sayler, Kevin Bost |
+| MeloTTS (한국어 모델) | 징표 알림의 음성 파일(일번~영번)을 만드는 데 씀 (프로그램에는 음성 파일만 들어 있음) | MIT | © MyShell.ai |
 
 패킷 캡처는 사용자가 따로 설치하는 **Npcap**(https://npcap.com)을 사용합니다. Npcap은 A2Rank에 포함되어 있지 않고, 자체 라이선스를 따릅니다.
 

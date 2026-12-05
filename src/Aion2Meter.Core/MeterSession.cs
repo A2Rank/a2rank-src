@@ -54,6 +54,9 @@ public sealed class MeterSession
     public PointTracker Abyss { get; } = new();
     public PartyTracker Party { get; } = new();
 
+    /// <summary>The key a record is kept under: my party's size (1 = alone).</summary>
+    private int RecordSize() => Math.Max(1, Party.Size);
+
     public BucketBook Buckets { get; private set; }
     /// <summary>The Abyss points gained, in the same periods as <see cref="Buckets"/> (saved like them).</summary>
     public BucketBook AbyssBuckets { get; private set; }
@@ -625,7 +628,7 @@ public sealed class MeterSession
         }
         if (Abyss.OnPoint(token, total, time, exact) is not { } update) return;
         if (update.Rebased) AbyssBuckets.Interrupt(time);
-        if (update.Delta > 0) SaveGains(_pairer.AddAbyss(update.Delta, time, total, Math.Max(1, Party.Size)));   // (a drop is a purchase: not counted)
+        if (update.Delta > 0) SaveGains(_pairer.AddAbyss(update.Delta, time, total, RecordSize()));   // (a drop is a purchase: not counted)
         Changed?.Invoke();
     }
 
@@ -640,8 +643,8 @@ public sealed class MeterSession
         }
         if (update.Delta != 0)
         {
-            Buckets.Add(update.Delta, time, Math.Max(1, Party.Size));
-            var window = _windows.Add(update.Delta, time, Math.Max(1, Party.Size));
+            Buckets.Add(update.Delta, time, RecordSize());
+            var window = _windows.Add(update.Delta, time, RecordSize());
             // The period's first change started from the total before it; every change moves its end total.
             ulong before = (ulong)((long)total - update.Delta);
             _windowTotals[window] = _windowTotals.TryGetValue(window, out var seen)
@@ -712,7 +715,7 @@ public sealed class MeterSession
     private void TouchWindow(DateTimeOffset time)
     {
         if (Character is null || Points.Total is not { } total) return;
-        int party = Math.Max(1, Party.Size);
+        int party = RecordSize();
         var window = _windows.Add(0, time, party);
         if (_windowTotals.TryGetValue(window, out var seen))
         {

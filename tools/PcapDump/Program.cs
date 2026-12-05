@@ -36,6 +36,11 @@ if (args.Length >= 2 && args[0] == "--snapshot-check")
     SnapshotCheck.Run(args.Skip(1), Console.Out);
     return 0;
 }
+if (args.Length >= 2 && args[0] == "--parse-bench")
+{
+    ParseBench.Run(args[1], Console.Out);
+    return 0;
+}
 if (args.Length >= 1 && args[0] == "--near-points")
 {
     NearPoints.Run(args.Skip(1), Console.Out);

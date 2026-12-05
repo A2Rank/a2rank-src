@@ -130,6 +130,13 @@ public sealed record EffectAppliedMessage(uint Target, uint Source, uint EffectI
 /// </summary>
 public sealed record EffectEndedMessage(uint Target, IReadOnlyList<(uint Handle, byte Reason)> Ended) : GameMessage;
 
+/// <summary>3A 92 (party marks, 징표): mark number 1..10 (10 is the one shown as 0) is put on an entity with its name (a player or an NPC such as 세공 제작대); entity 0 and no name: the mark is taken off (docs/PROTOCOL.md). 2026-12-05 recording: [00][number][u32 entity][name length][name UTF-8]; a mark moved to another target comes as the new one plus a clearing message for the old number.</summary>
+public sealed record MarkMessage(int Number, uint Entity, string Name) : GameMessage;
+
+/// <summary>1F 92 (3 bytes): my party ended; the byte is the reason (03 at 2026-12-05 21:12:06, when I disbanded the party: the only other party message then was 13 92 0000). The party marks are gone with it.</summary>
+public sealed record PartyEndedMessage(byte Reason) : GameMessage;
+
+
 /// <summary>
 /// 41 36: something appeared near me (entity number); a summon names its owner in this message ("신성한 기운 [아라]"). <paramref name="Owner"/> is that name,
 /// empty for the other kinds (monsters) and for summons that do not name one (the elemental spirits). <paramref name="Template"/> is what kind of thing it is
@@ -204,6 +211,8 @@ public static class MessageParser
                 (0x05, 0x38) => ParsePeriodic(m),
                 (0x2A, 0x38) => ParseEffectApplied(m),
                 (0x2C, 0x38) => ParseEffectEnded(m),
+                (0x3A, 0x92) => ParseMark(m),
+                (0x1F, 0x92) => m.Length == 3 ? new PartyEndedMessage(m[2]) : null,
                 (0x08, 0x92) => ParsePartyJoin(m),
                 (0x01, 0x91) => ParseFieldBoss(m),
                 (0x07, 0xE3) => ParseEventSchedule(m),
@@ -554,6 +563,15 @@ public static class MessageParser
         long start = (long)r.UInt64();
         uint source = r.Varint();
         return effect == 0 ? null : new EffectAppliedMessage(target, source, effect, duration, kind, handle, start);
+    }
+
+    private static MarkMessage? ParseMark(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 9 || m[2] != 0 || m[3] is 0 or > 10) return null;
+        uint entity = BinaryPrimitives.ReadUInt32LittleEndian(m[4..]);
+        int len = m[8];
+        if (m.Length != 9 + len || (entity == 0) != (len == 0)) return null;
+        return new MarkMessage(m[3], entity, len == 0 ? "" : new UTF8Encoding(false, true).GetString(m.Slice(9, len)));
     }
 
     // 2c 38: target varint, count, then count x (00, handle varint, reason byte) and nothing after

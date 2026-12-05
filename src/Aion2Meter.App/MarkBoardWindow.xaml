@@ -1,0 +1,16 @@
+<Window x:Class="Aion2Meter.App.MarkBoardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="징표 목록" Width="200" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        FontFamily="Malgun Gothic" Foreground="{DynamicResource TextBrush}">
+    <Border x:Name="Root" Background="{DynamicResource MarkBoardPanelBrush}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="1"
+            CornerRadius="12" Padding="10,8,10,10" PreviewMouseLeftButtonDown="OnPress" PreviewMouseMove="OnMove" PreviewMouseLeftButtonUp="OnRelease">
+        <StackPanel>
+            <TextBlock Text="징표 목록" FontSize="11.5" FontWeight="SemiBold" Margin="2,0,0,0" />
+            <TextBlock x:Name="Empty" Text="찍힌 징표가 없습니다." Style="{StaticResource Caption}" FontSize="10.5" TextWrapping="Wrap" Margin="2,8,2,0" />
+            <StackPanel x:Name="Rows" Margin="0,6,0,0" />
+        </StackPanel>
+    </Border>
+</Window>

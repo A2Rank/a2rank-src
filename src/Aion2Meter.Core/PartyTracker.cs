@@ -21,6 +21,9 @@ public sealed class PartyTracker
     /// <summary>The GUID of the message that formed the party (each member has its own GUID); null while I am not in a party.</summary>
     public string? PartyId { get; private set; }
 
+    /// <summary>How many times I left a party (counted when a leave message names me).</summary>
+    public int SelfLeft { get; private set; }
+
     /// <summary>Number of people in my party; 0 when I am not in one.</summary>
     public int Size => PartyId is null ? 0 : _members.Count;
 
@@ -66,7 +69,7 @@ public sealed class PartyTracker
                 _pending.Remove(l.CharacterId);
                 _heard.Remove(l.CharacterId);
                 if (PartyId is null) break;
-                if (_members.Remove(l.CharacterId, out string? who) && who == selfName) Clear(); // I left
+                if (_members.Remove(l.CharacterId, out string? who) && who == selfName) { SelfLeft++; Clear(); } // I left
                 else if (_members.Count < 2) Clear(); // a party of one is no party
                 break;
         }

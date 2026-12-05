@@ -72,6 +72,17 @@ public sealed class AppSettings
     public string[] TargetBuffBoardNames { get; set; } = [.. BuffWatcher.Names];
     public double? BuffBoardLeft { get; set; }
     public double? BuffBoardTop { get; set; }
+    /// <summary>A small window with the party marks (징표) on the field: the number and who carries it.</summary>
+    public bool ShowMarkBoard { get; set; }
+    public double MarkBoardFontSize { get; set; } = 11.5;
+    /// <summary>With "main window only" click-through on, the mark list window lets the mouse through all the same.</summary>
+    public bool MarkBoardAlwaysThrough { get; set; }
+    public double? MarkBoardLeft { get; set; }
+    public double? MarkBoardTop { get; set; }
+    /// <summary>A short tone (and a note on the main window) when someone with a party mark on him comes into my view.</summary>
+    public bool MarkAlert { get; set; }
+    public int MarkAlertVolume { get; set; } = 60;
+    public int MarkAlertTone { get; set; } = 8;
     /// <summary>Buff alert on me: a tone when one of the chosen buffs (구원, 결계의 주문) of another player lands on me.</summary>
     public bool SelfBuffAlert { get; set; }
     public string[] SelfBuffNames { get; set; } = ["구원", "결계의 주문"];

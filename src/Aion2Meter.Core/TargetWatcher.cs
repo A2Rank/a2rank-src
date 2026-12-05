@@ -24,7 +24,9 @@ public sealed class TargetWatcher
 
     private readonly Dictionary<ushort, uint> _entityOf = [];
     private readonly Dictionary<ushort, (string Name, int Server)> _whoOf = [];
-    private readonly HashSet<uint> _monsters = [];
+    private readonly Dictionary<uint, long> _monsters = [];   // monster entity -> when it was seen (a count): the numbers are reused, so what was seen last decides
+    private readonly Dictionary<ushort, long> _whoAt = [];
+    private long _seq;
 
     /// <summary>
     /// The entity number of what I aim at now (0: none), the number the damage and effect messages use; read from another thread than the packet thread.
@@ -49,7 +51,8 @@ public sealed class TargetWatcher
         {
             lock (_lock)
             {
-                if (_current == 0 || _current > ushort.MaxValue || _monsters.Contains(_current)) return null;
+                if (_current == 0 || _current > ushort.MaxValue) return null;
+                if (_monsters.TryGetValue(_current, out var monsterAt) && (!_whoAt.TryGetValue((ushort)_current, out var whoAt) || monsterAt > whoAt)) return null;   // a monster, unless the player with this number came into view after it
                 return _whoOf.TryGetValue((ushort)_current, out var who) && who.Name.Length > 0 && Servers.IsValid(who.Server) ? who : null;
             }
         }
@@ -72,8 +75,9 @@ public sealed class TargetWatcher
                     _known[m.RawId] = new TargetedPlayer(m.ClassCode, m.Name, 0, m.Server, m.Race);
                     if (_entityOf.Count >= MaxKnown) _entityOf.Clear();
                     _entityOf[m.RawId] = m.Entity;
-                    if (_whoOf.Count >= MaxKnown) _whoOf.Clear();
+                    if (_whoOf.Count >= MaxKnown) { _whoOf.Clear(); _whoAt.Clear(); }
                     _whoOf[m.RawId] = (m.Name, m.Server);
+                    _whoAt[m.RawId] = ++_seq;
                     if (m.RawId > MaxSeen) MaxSeen = m.RawId;
                     Identities++;
                     if (_awaiting == m.RawId && m.ClassCode != 0) { _awaiting = 0; return _known[m.RawId] with { Id = m.RawId }; }   // the one I aim at was not known yet: tell now
@@ -87,7 +91,7 @@ public sealed class TargetWatcher
                 lock (_lock)
                 {
                     if (_monsters.Count >= MaxKnown) _monsters.Clear();
-                    _monsters.Add(spawned);
+                    _monsters[spawned] = ++_seq;
                 }
                 return null;
             case TargetMessage m:
