@@ -37,6 +37,9 @@ public class BuffWatcherTests
         Assert.Null(w.ObserveSelf(Effect(Me, 172700001, source: Healer), Me, T0.AddSeconds(0.05)));       // (the same cast)
         Assert.Equal("구원", w.ObserveSelf(Effect(Me, 172700001, source: Healer), Me, T0.AddSeconds(30)));
         Assert.Equal("결계의 주문", w.ObserveSelf(Effect(Me, 184400401, source: Healer), Me, T0.AddSeconds(31)));
+        Assert.Equal("전우 보호", w.ObserveSelf(Effect(Me, 122500402, source: Healer), Me, T0.AddSeconds(32)));              // the buffs of 수호성 and 호법성 (2026-12-07)
+        Assert.Equal("네자칸의 방패", w.ObserveSelf(Effect(Me, 123200003, source: Healer), Me, T0.AddSeconds(33)));
+        Assert.Equal("차단의 권능", w.ObserveSelf(Effect(Me, 182400301, source: Healer), Me, T0.AddSeconds(34)));
         Assert.Null(w.ObserveSelf(Effect(Me, 172700201), Me, T0.AddSeconds(60)));                        // my own 구원 on myself
         Assert.Null(w.ObserveSelf(Effect(Healer, 172700001, source: Me), Me, T0.AddSeconds(61)));        // on someone else
         Assert.Null(w.ObserveSelf(Effect(Me, 100000311, source: Healer), Me, T0.AddSeconds(62)));        // another effect

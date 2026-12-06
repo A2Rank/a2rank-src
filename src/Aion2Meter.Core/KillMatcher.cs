@@ -126,7 +126,7 @@ public sealed class KillMatcher
 
     public void OnDuelStatus(DuelStatusMessage m)
     {
-        // (my name may not be known yet: the message tells my entity, and the one of the two names that is not on my entity is the opponent)
+        // (my name may not be known yet: the message tells my entity, and the one of the two names that is not on my entity is the opponent; the entity is the first one's when the other one asked for the duel, 2026-12-07, so once my name is known the names decide)
         _duelMe = m.MyEntity;
         _duelOpponent = m.FirstName;
         _duelOther = m.SecondName;
@@ -135,7 +135,7 @@ public sealed class KillMatcher
     public bool IsEnemy(uint entity)
     {
         if (InArena && Entities.IsPlayer(entity) && entity != SelfEntity) return true;
-        if (_duelOpponent.Length > 0 && entity != _duelMe && entity != SelfEntity && _identities.TryGetValue(entity, out var duelist) && (duelist.Name == _duelOpponent || duelist.Name == _duelOther) && duelist.Name != SelfName) return true;
+        if (_duelOpponent.Length > 0 && (SelfName.Length > 0 || entity != _duelMe) && entity != SelfEntity && _identities.TryGetValue(entity, out var duelist) && (duelist.Name == _duelOpponent || duelist.Name == _duelOther) && duelist.Name != SelfName) return true;
         if (!Entities.IsPlayer(entity))
         {
             // A summon is as hostile as its owner; a monster (no owner seen) is hostile.

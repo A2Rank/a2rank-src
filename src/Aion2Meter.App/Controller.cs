@@ -30,6 +30,33 @@ public sealed class Controller : IDisposable
     private readonly BuffBoardWindow _buffBoard = new();
     private readonly MarkBoardWindow _markBoard = new();
     private readonly MarkBoard _marks = new();
+    private readonly CooldownBoardWindow _cooldownBoard = new();
+    private readonly CooldownBoard _cooldowns = new();
+    private readonly PartyCooldownBoard _remoteCooldowns = new();
+    private readonly RelayClient _relay = new();
+
+    /// <summary>The party cooldown feature (the window, the sharing) is only for those who gave the developer code the server accepts.</summary>
+    public bool DevMode => !string.IsNullOrEmpty(Settings.DevToken);
+    private bool Sharing => DevMode && Settings.ShareCooldowns;
+
+    /// <summary>Asks the server whether the code is right; keeps the token it answers with.</summary>
+    /// <returns>An empty text when it worked, else what to tell the user.</returns>
+    public async Task<string> UnlockDeveloper(string code)
+    {
+        var (token, error) = await RelayClient.Unlock(code.Trim());
+        if (token is null) return error switch { "code" => "코드가 맞지 않습니다.", "slow" => "너무 많이 틀렸습니다. 잠시 뒤에 다시 해 주세요.", _ => "서버에 연결하지 못했습니다 (" + error + ")." };
+        Settings.DevToken = token;
+        SaveSettings();
+        return "";
+    }
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string From, RelayCast Cast)> _relayIn = new();
+    private long _relaySyncedAt;
+    private readonly Queue<(uint Entity, uint Group, bool Started, DateTimeOffset Time, bool Canceled)> _sightings = new();
+    /// <summary>My cast with a cast time waits here until it is clear it was not cut off (the cancel comes ~0.65 s after the start).</summary>
+    private (RelayCast Cast, long At)? _pendingRelay;
+    private const long PendingMs = 1500;
+    private readonly ReductionTracker _reduction = new();
+    private double CooldownReductionNow => Settings.CooldownReductionAuto && _reduction.Percent is double detected ? detected : Settings.CooldownReduction;
     private readonly ReleaseWindow _release;
     private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon? _tray;
@@ -65,6 +92,8 @@ public sealed class Controller : IDisposable
         Session.DuelNote += note => Log.Write("duel: " + note);
         Session.ScheduleChanged += () => { var now = DateTimeOffset.Now; Log.Write($"schedule: artifact {Session.NextArtifact(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextArtifact(now).Source}), nahma {Session.NextNahma(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextNahma(now).Source})"); };
         Session.Changed += () => _dirty = true;
+        _relay.CastReceived += (from, cast) => _relayIn.Enqueue((from, cast));
+        _relay.DevRefused += () => Application.Current?.Dispatcher.BeginInvoke(() => { Settings.DevToken = ""; SaveSettings(); _relay.Stop(); _remoteCooldowns.Clear(); Log.Write("relay: developer token refused, locked"); });
         Session.WindowClosed += OnWindowClosed;
         _capture.Events += events =>
         {
@@ -134,6 +163,11 @@ public sealed class Controller : IDisposable
             (Settings.LiveWidth, Settings.LiveHeight) = (330, 380);
             (_live.Width, _live.Height) = (330, 380);
             if (Settings.ShowLive) ToggleLive(); else SaveSettings();
+        };
+        _cooldownBoard.Dragged += () =>
+        {
+            (Settings.CooldownBoardLeft, Settings.CooldownBoardTop) = (_cooldownBoard.Left, _cooldownBoard.Top);
+            SaveSettings();
         };
         _markBoard.Dragged += () =>
         {
@@ -287,6 +321,7 @@ public sealed class Controller : IDisposable
     /// <summary>The buff list window lets the mouse through: as the other windows do, and also when click-through is set to the main window only if its own exception is ticked.</summary>
     private bool BoardThrough => _passthrough && (!Settings.PassthroughMainOnly || Settings.BuffBoardAlwaysThrough);
     private bool MarkThrough => _passthrough && (!Settings.PassthroughMainOnly || Settings.MarkBoardAlwaysThrough);
+    private bool CooldownThrough => _passthrough && (!Settings.PassthroughMainOnly || Settings.CooldownBoardAlwaysThrough);
 
     public void SetPassthrough(bool on)
     {
@@ -298,6 +333,7 @@ public sealed class Controller : IDisposable
         Native.SetClickThrough(_live, ThroughOthers);
         Native.SetClickThrough(_buffBoard, BoardThrough);
         Native.SetClickThrough(_markBoard, MarkThrough);
+        Native.SetClickThrough(_cooldownBoard, CooldownThrough);
         if (on && _overlay.IsVisible)
         {
             _release.Place(_overlay.PassButtonBounds);
@@ -476,6 +512,7 @@ public sealed class Controller : IDisposable
         // the buff board: like the live window, but while it lets the mouse through it takes the opacity of the main window (only the background: the writing stays clear)
         Application.Current.Resources["BuffBoardPanelBrush"] = PanelBrush(color, BoardThrough ? overlay : (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
         Application.Current.Resources["MarkBoardPanelBrush"] = PanelBrush(color, MarkThrough ? overlay : (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
+        Application.Current.Resources["CooldownBoardPanelBrush"] = PanelBrush(color, CooldownThrough ? overlay : (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
         _overlay.SetBackground(Settings.BackgroundImage is { Length: > 0 } bg ? Path.Combine(Paths.Root, bg) : null, Settings.BackgroundImageDim, overlay, Settings.BackgroundX, Settings.BackgroundY, Settings.BackgroundZoom);
         Application.Current.Resources["LivePanelBrush"] = PanelBrush(color, (ThroughOthers ? Settings.LivePassthroughOpacity : Settings.LiveOpacity) ?? killList);
     }
@@ -909,6 +946,7 @@ public sealed class Controller : IDisposable
         Native.SetClickThrough(_live, ThroughOthers);
         Native.SetClickThrough(_buffBoard, BoardThrough);
         Native.SetClickThrough(_markBoard, MarkThrough);
+        Native.SetClickThrough(_cooldownBoard, CooldownThrough);
         ApplyPanelOpacity();
         CheckGameFocus();
         ApplyPerformance();
@@ -931,6 +969,7 @@ public sealed class Controller : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _relay.Dispose();
         _updateTimer.Stop();
         _windowTimer.Stop();
         _scheduleTimer.Stop();
@@ -964,6 +1003,22 @@ public sealed class Controller : IDisposable
                 Session.Handle(e);
                 if (e is MessageEvent { Message: var arenaMessage }) AutoArenaInfo(arenaMessage);
                 if (e is MessageEvent { Message: PartyEndedMessage ended }) Log.Write($"party ended: reason {ended.Reason}");
+                if (e is MessageEvent { Message: StatsMessage or StatChangeMessage } statEvent && _reduction.Observe(statEvent.Message, Session.Matcher.SelfEntity ?? 0)) {
+                    Log.Write($"cooldown reduction: {_reduction.Percent:0.0}% ({(statEvent.Message is StatsMessage ? "stat sheet" : "stat change")})");
+                    if (Settings.CooldownReductionAuto && _reduction.Percent is double seen && Math.Abs(Settings.CooldownReduction - seen) > 0.05) { Settings.CooldownReduction = Math.Round(seen, 1); SaveSettings(); }   // kept for the next start: the sheet only comes when I zone
+                }
+                if (DevMode && Settings.ShowCooldownBoard && e is MessageEvent { Message: SkillCastMessage or SkillLevelsMessage } castEvent && _cooldowns.Observe(castEvent.Message, e.Time, CooldownReductionNow) && Settings.ShareCooldowns && castEvent.Message is SkillCastMessage cast && CooldownBoard.Find(cast.SkillId / 10000) is { } shared)
+                {
+                    var relayCast = new RelayCast(shared.Group, _cooldowns.LevelOf(shared), CooldownReductionNow);
+                    if (shared.Group == 1739) _pendingRelay = (relayCast, Environment.TickCount64);   // a charged skill: wait for a cut off
+                    else _relay.SendCast(relayCast);
+                }
+                if (Sharing && e is MessageEvent { Message: OtherCastMessage or EffectAppliedMessage } sightEvent && OtherCasts.Of(sightEvent.Message, Session.Matcher.SelfEntity ?? 0) is { } sight) _sightings.Enqueue((sight.Entity, sight.Group, sight.Started, e.Time, false));
+                if (e is MessageEvent { Message: CastCanceledMessage } cancelEvent && OtherCasts.CanceledOf(cancelEvent.Message) is { } cut)
+                {
+                    if (cut.Entity == (Session.Matcher.SelfEntity ?? 0)) { _cooldowns.Cancel(cut.Group, e.Time); if (_pendingRelay?.Cast.Group == cut.Group) _pendingRelay = null; }
+                    else if (Sharing) _sightings.Enqueue((cut.Entity, cut.Group, false, e.Time, true));
+                }
                 if (e is MessageEvent { Message: MarkMessage or PartyEndedMessage or PartyFormedMessage } && _marks.Observe(((MessageEvent)e).Message)) _marksChanged = true;
                 if (_marks.PartyState(Session.Party.Size > 0, Session.Party.SelfLeft)) _marksChanged = true;
                 if (Settings.MarkAlert && e is MessageEvent { Message: var nearMessage } && _marks.Appeared(nearMessage, Session.Matcher.SelfEntity ?? 0, e.Time) is { } near) OnMarkedNear(near.Label, near.Name);
@@ -978,6 +1033,8 @@ public sealed class Controller : IDisposable
         }
         UpdateBuffBoard();
         UpdateMarkBoard();
+        SyncRelay();
+        UpdateCooldownBoard();
         long handledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Perf.Note("handling events", began, 30, handled);
         if (_dirty && Environment.TickCount64 - _refreshedAt >= RefreshGapMs) { _refreshedAt = Environment.TickCount64; Refresh(); }   // a crowd keeps it dirty all the time: at most one redraw per gap
@@ -1062,6 +1119,7 @@ public sealed class Controller : IDisposable
             Native.SetClickThrough(_live, ThroughOthers);
             Native.SetClickThrough(_buffBoard, BoardThrough);
             Native.SetClickThrough(_markBoard, MarkThrough);
+            Native.SetClickThrough(_cooldownBoard, CooldownThrough);
             Refresh(force: true);
         }
         else _live.Hide();
@@ -1312,10 +1370,12 @@ public sealed class Controller : IDisposable
     {
         (Settings.ShowMarkBoard, Settings.MarkBoardAlwaysThrough) = (enabled, alwaysThrough);
         Native.SetClickThrough(_markBoard, MarkThrough);
+        Native.SetClickThrough(_cooldownBoard, CooldownThrough);
         ApplyPanelOpacity();
         SaveSettings();
         _marksChanged = true;
         UpdateMarkBoard();
+        UpdateCooldownBoard();
     }
 
     /// <summary>The window of the party marks: shown while the setting is on, redrawn when a mark message changed something.</summary>
@@ -1329,6 +1389,7 @@ public sealed class Controller : IDisposable
             _markBoard.Top = Settings.MarkBoardTop ?? Math.Min(area.Bottom - 200, _overlay.Top + 220);
             _markBoard.Show();
             Native.SetClickThrough(_markBoard, MarkThrough);
+            Native.SetClickThrough(_cooldownBoard, CooldownThrough);
             _marksChanged = true;
         }
         _markBoard.TextSize = Settings.MarkBoardFontSize;   // (also while no mark changed: the slider moves it)
@@ -1337,6 +1398,107 @@ public sealed class Controller : IDisposable
         _markBoard.Display(_marks.Snapshot());
     }
 
+
+    public void SetCooldownBoardFontSize(double size)
+    {
+        Settings.CooldownBoardFontSize = Math.Clamp(size, 8, 24);
+        SaveSettings();
+    }
+
+    public void SetCooldownSkillShown(uint group, bool shown)
+    {
+        Settings.CooldownHiddenSkills.Remove(group);
+        if (!shown) Settings.CooldownHiddenSkills.Add(group);
+        SaveSettings();
+    }
+
+    public void SetCooldownReduction(double percent)
+    {
+        Settings.CooldownReduction = Math.Clamp(Math.Round(percent, 1), 0, 90);
+        SaveSettings();
+    }
+
+    public void SetCooldownBoard(bool enabled, bool alwaysThrough, bool auto)
+    {
+        (Settings.ShowCooldownBoard, Settings.CooldownBoardAlwaysThrough, Settings.CooldownReductionAuto) = (enabled, alwaysThrough, auto);
+        Native.SetClickThrough(_cooldownBoard, CooldownThrough);
+        ApplyPanelOpacity();
+        SaveSettings();
+        UpdateCooldownBoard();
+    }
+
+    /// <summary>The window of my skill cooldowns: shown while the setting is on, redrawn at every pump (the seconds run down).</summary>
+    private void UpdateCooldownBoard()
+    {
+        if (!DevMode || !Settings.ShowCooldownBoard || !ShowOverlays) { if (_cooldownBoard.IsVisible) _cooldownBoard.Hide(); return; }
+        if (!_cooldownBoard.IsVisible)
+        {
+            var area = SystemParameters.WorkArea;
+            _cooldownBoard.Left = Settings.CooldownBoardLeft ?? Math.Min(area.Right - _cooldownBoard.Width, _overlay.Left + _overlay.Width + 6);
+            _cooldownBoard.Top = Settings.CooldownBoardTop ?? Math.Min(area.Bottom - 200, _overlay.Top + 320);
+            _cooldownBoard.Show();
+            Native.SetClickThrough(_cooldownBoard, CooldownThrough);
+        }
+        _cooldownBoard.TextSize = Settings.CooldownBoardFontSize;
+        _cooldownBoard.Subtitle = $"재시전 감소 {CooldownReductionNow:0.0}%" + (Settings.CooldownReductionAuto ? (_reduction.Percent is not null ? " (자동)" : " (저장값)") : " (입력)") + (Settings.ShareCooldowns && _relay.Connected ? " · 파티 공유 중" : "");
+        var now = DateTimeOffset.Now;
+        // only the party members' skills: my own are in the game (they are still followed, to send them)
+        var list = Sharing ? _remoteCooldowns.Snapshot(now, Session.Party.Members, Settings.CooldownHiddenSkills) : new List<(string Name, double Left, double Total)>();
+        _cooldownBoard.Display(list);
+    }
+
+    /// <summary>Keeps the relay connection for the time I am in a party and sharing: connects with my character id and the ids of the others, takes what came in.</summary>
+    private void SyncRelay()
+    {
+        if (_pendingRelay is { } pending && Environment.TickCount64 - pending.At >= PendingMs) { _pendingRelay = null; _relay.SendCast(pending.Cast); }
+        if (Sharing && Session.Party.Size >= 2) ObserveOthers();
+        while (_relayIn.TryDequeue(out var received))
+            if (ulong.TryParse(received.From, out ulong member) && Session.Party.Members.ContainsKey(member)) _remoteCooldowns.Observe(member, received.Cast, DateTimeOffset.Now);
+        if (Environment.TickCount64 - _relaySyncedAt < 500) return;
+        _relaySyncedAt = Environment.TickCount64;
+        ulong? self = Sharing && Settings.ShowCooldownBoard && Session.Party.Size >= 2 ? Session.Party.SelfId(Session.Matcher.SelfName) : null;
+        if (self is null)
+        {
+            if (_relay.Running) { _relay.Stop(); _remoteCooldowns.Clear(); Log.Write("relay: stopped"); }
+            return;
+        }
+        _relay.Start(self.Value.ToString(), Session.Party.Members.Keys.Where(id => id != 0 && id != self.Value).Select(id => id.ToString()), Settings.DevToken);
+    }
+
+    /// <summary>Casts of party members seen in the game (they may not use the app): the entity is named by the identity message and the name found in my party.</summary>
+    private void ObserveOthers()
+    {
+        while (_sightings.TryDequeue(out var sight))
+        {
+            string? name = Session.Matcher.Who(sight.Entity)?.Name;
+            if (string.IsNullOrEmpty(name) || name == Session.Matcher.SelfName) continue;
+            var member = Session.Party.Members.Where(m => m.Key != 0 && m.Value == name).Select(m => (ulong?)m.Key).FirstOrDefault();
+            if (member is not ulong id) continue;
+            if (sight.Canceled) _remoteCooldowns.Cancel(id, sight.Group, sight.Time);
+            else _remoteCooldowns.Observe(id, sight.Group, sight.Time, sight.Started);
+        }
+    }
+
+    /// <summary>The user turns the sharing on or off; turning it on asks first (what goes to the server, see the privacy policy).</summary>
+    /// <returns>The value now in force.</returns>
+    public bool SetShareCooldowns(bool enabled)
+    {
+        if (enabled && !Settings.ShareCooldowns)
+        {
+            var answer = MessageBox.Show(
+                "같은 파티에서 이 앱을 쓰는 사람끼리 스킬 쿨타임을 서로 보여 줍니다.\n\n" +
+                "켜면, 파티에 있는 동안 내가 스킬을 쓸 때마다 (스킬 종류, 그때의 스킬 레벨과 재시전 감소율)과 내 캐릭터 번호, 같은 파티원들의 캐릭터 번호를 서버로 보냅니다.\n" +
+                "서버는 이 내용을 저장하지 않고 같은 파티원에게 전달만 하며, 접속 주소도 기록하지 않습니다. 캐릭터 이름은 보내지 않습니다.\n" +
+                "파티가 없을 때는 서버에 연결하지 않습니다. 언제든 끌 수 있습니다.\n\n" +
+                "개인정보 처리방침: https://github.com/A2Rank/releases/blob/main/PRIVACY.md\n\n켜시겠습니까?",
+                "파티 쿨타임 공유", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return false;
+        }
+        Settings.ShareCooldowns = enabled;
+        if (!enabled) { _relay.Stop(); _remoteCooldowns.Clear(); }
+        SaveSettings();
+        return enabled;
+    }
     public void SetBuffBoardFontSize(double size)
     {
         Settings.BuffBoardFontSize = Math.Clamp(size, 8, 24);

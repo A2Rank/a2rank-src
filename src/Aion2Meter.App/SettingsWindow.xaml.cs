@@ -345,7 +345,7 @@ public partial class SettingsWindow : Window
     {
         if (_loading) return;
         if (sender is CheckBox { IsChecked: true } && sender != SelfBuffAlert) SelfBuffAlert.IsChecked = true;   // a buff was ticked: the alert is switched on with it
-        string[] names = [.. new[] { (SelfBuffGuwon, "구원"), (SelfBuffGyegye, "결계의 주문") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
+        string[] names = [.. new[] { (SelfBuffGuwon, "구원"), (SelfBuffGyegye, "결계의 주문"), (SelfBuffJeonu, "전우 보호"), (SelfBuffNezakan, "네자칸의 방패"), (SelfBuffChadan, "차단의 권능") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
         _controller.SetSelfBuffAlert(SelfBuffAlert.IsChecked == true, names);
         RefreshSelfBuff();
     }
@@ -368,6 +368,9 @@ public partial class SettingsWindow : Window
         SelfBuffAlert.IsChecked = s.SelfBuffAlert;
         SelfBuffGuwon.IsChecked = s.SelfBuffNames.Contains("구원");
         SelfBuffGyegye.IsChecked = s.SelfBuffNames.Contains("결계의 주문");
+        SelfBuffJeonu.IsChecked = s.SelfBuffNames.Contains("전우 보호");
+        SelfBuffNezakan.IsChecked = s.SelfBuffNames.Contains("네자칸의 방패");
+        SelfBuffChadan.IsChecked = s.SelfBuffNames.Contains("차단의 권능");
         SelfBuffVolumeSlider.IsEnabled = s.SelfBuffAlert;
         if (SelfBuffVolumeSlider.Value != s.SelfBuffVolume) SelfBuffVolumeSlider.Value = s.SelfBuffVolume;
         SelfBuffVolumeText.Text = $"{s.SelfBuffVolume}%";
@@ -406,6 +409,58 @@ public partial class SettingsWindow : Window
         _controller.SetMarkBoardFontSize(e.NewValue);
     }
 
+
+    private void OnCooldownBoardFontSize(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CooldownBoardFontText is null) return; // during InitializeComponent
+        CooldownBoardFontText.Text = $"{e.NewValue:0.#}";
+        if (_loading) return;
+        _controller.SetCooldownBoardFontSize(e.NewValue);
+    }
+
+    private void OnCooldownReduction(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CooldownReductionText is null) return; // during InitializeComponent
+        CooldownReductionText.Text = $"{e.NewValue:0.0}%";
+        if (_loading) return;
+        _controller.SetCooldownReduction(e.NewValue);
+    }
+
+    private async void OnDevCode(object sender, RoutedEventArgs e)
+    {
+        DevCodeButton.IsEnabled = false;
+        DevCodeNote.Text = "확인하는 중...";
+        string problem = await _controller.UnlockDeveloper(DevCodeBox.Password);
+        DevCodeBox.Clear();
+        DevCodeButton.IsEnabled = true;
+        ShowDevMode(problem);
+    }
+
+    private void ShowDevMode(string problem = "")
+    {
+        bool on = _controller.DevMode;
+        CooldownCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        DevCodeRow.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        DevCodeNote.Text = on ? "개발자 모드를 쓰는 중입니다. 앱을 업데이트해도 유지됩니다." : problem;
+    }
+
+    private void OnShareCooldownsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        ShareCooldowns.IsChecked = _controller.SetShareCooldowns(ShareCooldowns.IsChecked == true);
+    }
+
+    private void OnCooldownSkillChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not CheckBox { Tag: uint group } box) return;
+        _controller.SetCooldownSkillShown(group, box.IsChecked == true);
+    }
+
+    private void OnCooldownBoardChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetCooldownBoard(ShowCooldownBoard.IsChecked == true, CooldownBoardAlwaysThrough.IsChecked == true, CooldownReductionAuto.IsChecked == true);
+    }
     private void OnMarkBoardChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -475,7 +530,7 @@ public partial class SettingsWindow : Window
     {
         if (_loading) return;
         if (sender is CheckBox { IsChecked: true } && sender != TargetBuffAlert) TargetBuffAlert.IsChecked = true;   // a buff was ticked: the alert is switched on with it
-        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문"), (TargetBuffDongmyeon, "동면"), (TargetBuffBinggap, "빙설의 갑주"), (TargetBuffDaeyeok, "명령: 대역"), (TargetBuffGangbo, "강철 보호막"), (TargetBuffDaejayeon, "대자연의 숨결"), (TargetBuffGangin, "강인함") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
+        string[] names = [.. new[] { (TargetBuffGuwon, "구원"), (TargetBuffGeunseong, "근성"), (TargetBuffGyegye, "결계의 주문"), (TargetBuffDongmyeon, "동면"), (TargetBuffBinggap, "빙설의 갑주"), (TargetBuffDaeyeok, "명령: 대역"), (TargetBuffGangbo, "강철 보호막"), (TargetBuffDaejayeon, "대자연의 숨결"), (TargetBuffGangin, "강인함"), (TargetBuffJeonu, "전우 보호"), (TargetBuffNezakan, "네자칸의 방패"), (TargetBuffChadan, "차단의 권능"), (TargetBuffIjung, "이중 갑옷"), (TargetBuffGogyeol, "고결의 갑주"), (TargetBuffGyunhyeong, "균형의 갑옷"), (TargetBuffJikel, "지켈의 축복"), (TargetBuffChwichwi, "착취"), (TargetBuffDolgyeok, "돌격 자세"), (TargetBuffPado, "파동의 갑주") }.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2)];
         _controller.SetTargetBuffAlert(TargetBuffAlert.IsChecked == true, names);
         RefreshTargetBuff();
     }
@@ -505,6 +560,16 @@ public partial class SettingsWindow : Window
         TargetBuffGangbo.IsChecked = s.TargetBuffNames.Contains("강철 보호막");
         TargetBuffDaejayeon.IsChecked = s.TargetBuffNames.Contains("대자연의 숨결");
         TargetBuffGangin.IsChecked = s.TargetBuffNames.Contains("강인함");
+        TargetBuffJeonu.IsChecked = s.TargetBuffNames.Contains("전우 보호");
+        TargetBuffNezakan.IsChecked = s.TargetBuffNames.Contains("네자칸의 방패");
+        TargetBuffChadan.IsChecked = s.TargetBuffNames.Contains("차단의 권능");
+        TargetBuffIjung.IsChecked = s.TargetBuffNames.Contains("이중 갑옷");
+        TargetBuffGogyeol.IsChecked = s.TargetBuffNames.Contains("고결의 갑주");
+        TargetBuffGyunhyeong.IsChecked = s.TargetBuffNames.Contains("균형의 갑옷");
+        TargetBuffJikel.IsChecked = s.TargetBuffNames.Contains("지켈의 축복");
+        TargetBuffChwichwi.IsChecked = s.TargetBuffNames.Contains("착취");
+        TargetBuffDolgyeok.IsChecked = s.TargetBuffNames.Contains("돌격 자세");
+        TargetBuffPado.IsChecked = s.TargetBuffNames.Contains("파동의 갑주");
         if (TargetBuffBoardList.Children.Count == 0)
             foreach (var name in Aion2Meter.Core.BuffWatcher.Names)
             {
@@ -518,6 +583,22 @@ public partial class SettingsWindow : Window
         MarkBoardAlwaysThrough.IsChecked = s.MarkBoardAlwaysThrough;
         if (MarkBoardFontSlider.Value != s.MarkBoardFontSize) MarkBoardFontSlider.Value = s.MarkBoardFontSize;
         MarkBoardFontText.Text = $"{s.MarkBoardFontSize:0.#}";
+        ShowDevMode();
+        ShowCooldownBoard.IsChecked = s.ShowCooldownBoard;
+        ShareCooldowns.IsChecked = s.ShareCooldowns;
+        CooldownSkillList.Children.Clear();
+        foreach (var skill in CooldownBoard.Skills)
+        {
+            var box = new CheckBox { Content = skill.Name, Tag = skill.Group, IsChecked = !s.CooldownHiddenSkills.Contains(skill.Group), Margin = new Thickness(0, 2, 0, 0) };
+            box.Click += OnCooldownSkillChanged;
+            CooldownSkillList.Children.Add(box);
+        }
+        CooldownBoardAlwaysThrough.IsChecked = s.CooldownBoardAlwaysThrough;
+        CooldownReductionAuto.IsChecked = s.CooldownReductionAuto;
+        if (CooldownBoardFontSlider.Value != s.CooldownBoardFontSize) CooldownBoardFontSlider.Value = s.CooldownBoardFontSize;
+        CooldownBoardFontText.Text = $"{s.CooldownBoardFontSize:0.#}";
+        if (CooldownReductionSlider.Value != s.CooldownReduction) CooldownReductionSlider.Value = s.CooldownReduction;
+        CooldownReductionText.Text = $"{s.CooldownReduction:0.0}%";
         MarkAlert.IsChecked = s.MarkAlert;
         MarkAlertVolumeSlider.IsEnabled = s.MarkAlert;
         if (MarkAlertVolumeSlider.Value != s.MarkAlertVolume) MarkAlertVolumeSlider.Value = s.MarkAlertVolume;

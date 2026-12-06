@@ -133,6 +133,24 @@ public sealed record EffectEndedMessage(uint Target, IReadOnlyList<(uint Handle,
 /// <summary>3A 92 (party marks, 징표): mark number 1..10 (10 is the one shown as 0) is put on an entity with its name (a player or an NPC such as 세공 제작대); entity 0 and no name: the mark is taken off (docs/PROTOCOL.md). 2026-12-05 recording: [00][number][u32 entity][name length][name UTF-8]; a mark moved to another target comes as the new one plus a clearing message for the old number.</summary>
 public sealed record MarkMessage(int Number, uint Entity, string Name) : GameMessage;
 
+/// <summary>01 38 (I used a skill): 00 00 00 and the skill id (u32); the use of 소환 부활 (17390040) comes as 1B 38 00 00 and the id instead, with no 01 38 (2026-12-07). Others use of skills does not come this way.</summary>
+public sealed record SkillCastMessage(uint SkillId) : GameMessage;
+
+/// <summary>1C 38: an entity starts a skill that has a cast time (2026-12-07: 소환 부활 17390040, mine and of others): the entity (varint), 01, the skill id (u32), the skill level, 00, the entity again.</summary>
+public sealed record OtherCastMessage(uint Entity, uint SkillId, int Level) : GameMessage;
+
+/// <summary>21 38: a cast with a cast time was cut off (2026-12-07: 소환 부활 17390040 cut off ~0.65 s after 1C 38, no cooldown ran): the entity (varint), 00 00, the skill id (u32), 00. A finished cast has no such message (mine gets 1E 38 instead).</summary>
+public sealed record CastCanceledMessage(uint Entity, uint SkillId) : GameMessage;
+
+/// <summary>00 51 (my skill list with the level of each, sent when skills change and sometimes on entering a zone): entries of 12 bytes: the skill id (u32), the level twice, 00 00 00 00 00 01. Others have other shapes and are skipped.</summary>
+public sealed record SkillLevelsMessage(IReadOnlyDictionary<uint, int> Levels) : GameMessage;
+
+/// <summary>49 36 (my stat sheet, sent when I enter a zone): 00 00, the count (varint), then count x (stat number u16, value i32). Percent stats are kept in hundredths (32.8% = 3280).</summary>
+public sealed record StatsMessage(IReadOnlyDictionary<int, int> Values) : GameMessage;
+
+/// <summary>4A 36 (some stats of an entity changed): the entity (varint), the count (1 byte), then count x (stat number u16, new value i32). Mine come at every skill use (combat stats) and when I change equipment (2026-12-07 01:52:18: stat 215 became 1400).</summary>
+public sealed record StatChangeMessage(uint Entity, IReadOnlyList<(int Id, int Value)> Changes) : GameMessage;
+
 /// <summary>1F 92 (3 bytes): my party ended; the byte is the reason (03 at 2026-12-05 21:12:06, when I disbanded the party: the only other party message then was 13 92 0000). The party marks are gone with it.</summary>
 public sealed record PartyEndedMessage(byte Reason) : GameMessage;
 
@@ -212,6 +230,14 @@ public static class MessageParser
                 (0x2A, 0x38) => ParseEffectApplied(m),
                 (0x2C, 0x38) => ParseEffectEnded(m),
                 (0x3A, 0x92) => ParseMark(m),
+                (0x49, 0x36) => ParseStats(m),
+                (0x1B, 0x38) => m.Length == 8 && m[2] == 0 && m[3] == 0 ? new SkillCastMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[4..])) : null,
+                (0x00, 0x51) => ParseSkillLevels(m),
+                (0x1C, 0x38) => ParseOtherCast(m),
+                (0x21, 0x38) => ParseCastCanceled(m),
+                (0x13, 0x38) => ParseSkillLevelUp(m),
+                (0x4A, 0x36) => ParseStatChange(m),
+                (0x01, 0x38) => m.Length == 9 && m[2] == 0 && m[3] == 0 && m[4] == 0 ? new SkillCastMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[5..])) : null,
                 (0x1F, 0x92) => m.Length == 3 ? new PartyEndedMessage(m[2]) : null,
                 (0x08, 0x92) => ParsePartyJoin(m),
                 (0x01, 0x91) => ParseFieldBoss(m),
@@ -563,6 +589,81 @@ public static class MessageParser
         long start = (long)r.UInt64();
         uint source = r.Varint();
         return effect == 0 ? null : new EffectAppliedMessage(target, source, effect, duration, kind, handle, start);
+    }
+
+    /// <summary>13 38 01 [id] 01 [id] [level] [level] ...: one skill of mine changed its level (2026-12-07: 소환 부활 17390040 and its base 17390000 went 21..24, 구원 17270000 went to 0).</summary>
+    private static CastCanceledMessage? ParseCastCanceled(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 10) return null;
+        var r = new ByteReader(m, 2);
+        uint entity = r.Varint();
+        if (r.Position + 7 > m.Length || m[r.Position] != 0 || m[r.Position + 1] != 0) return null;
+        uint skill = BinaryPrimitives.ReadUInt32LittleEndian(m[(r.Position + 2)..]);
+        return skill is < 1_000_000 or > 99_999_999 ? null : new CastCanceledMessage(entity, skill);
+    }
+
+    private static OtherCastMessage? ParseOtherCast(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 12) return null;
+        var r = new ByteReader(m, 2);
+        uint entity = r.Varint();
+        if (r.Position + 6 > m.Length || m[r.Position] != 1) return null;
+        uint skill = BinaryPrimitives.ReadUInt32LittleEndian(m[(r.Position + 1)..]);
+        int level = m[r.Position + 5];
+        return skill is < 1_000_000 or > 99_999_999 ? null : new OtherCastMessage(entity, skill, level);
+    }
+
+    private static SkillLevelsMessage? ParseSkillLevelUp(ReadOnlySpan<byte> m)
+    {
+        if (m.Length != 20 || m[2] != 1 || m[7] != 1 || m[3..7].SequenceEqual(m[8..12]) == false || m[12] != m[13]) return null;
+        uint id = BinaryPrimitives.ReadUInt32LittleEndian(m[3..]);
+        return id < 1_000_000 || id > 99_999_999 ? null : new SkillLevelsMessage(new Dictionary<uint, int> { [id] = m[12] });
+    }
+
+    private static SkillLevelsMessage? ParseSkillLevels(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 200) return null;
+        var levels = new Dictionary<uint, int>();
+        for (int o = 4; o + 12 <= m.Length; o++)
+        {
+            uint id = BinaryPrimitives.ReadUInt32LittleEndian(m[o..]);
+            if (id < 1_000_000 || id > 99_999_999 || id % 10 != 0) continue;
+            if (m[o + 4] == 0 || m[o + 4] > 99 || m[o + 4] != m[o + 5] || m[o + 11] != 1) continue;
+            if (m[o + 6] != 0 || m[o + 7] != 0 || m[o + 8] != 0 || m[o + 9] != 0 || m[o + 10] != 0) continue;
+            levels[id] = m[o + 4];
+        }
+        return levels.Count == 0 ? null : new SkillLevelsMessage(levels);
+    }
+
+    private static StatChangeMessage? ParseStatChange(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 8) return null;
+        var r = new ByteReader(m, 2);
+        uint entity = r.Varint();
+        int count = r.Byte();
+        if (count > 40 || r.Position + count * 6 > m.Length) return null;
+        var list = new List<(int, int)>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int id = r.UInt16();
+            list.Add((id, (int)r.UInt32()));
+        }
+        return new StatChangeMessage(entity, list);
+    }
+
+    private static StatsMessage? ParseStats(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 100 || m[2] != 0 || m[3] != 0) return null;
+        var r = new ByteReader(m, 4);
+        uint count = r.Varint();
+        if (count is < 20 or > 600 || r.Position + count * 6 > m.Length) return null;
+        var values = new Dictionary<int, int>((int)count);
+        for (int i = 0; i < count; i++)
+        {
+            int id = r.UInt16();
+            values[id] = (int)r.UInt32();
+        }
+        return new StatsMessage(values);
     }
 
     private static MarkMessage? ParseMark(ReadOnlySpan<byte> m)

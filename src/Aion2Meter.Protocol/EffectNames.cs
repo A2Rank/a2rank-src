@@ -11,6 +11,7 @@ public static class EffectNames
     private static readonly Dictionary<uint, string> Generic = new()
     {
         [100000311] = "기절",        // 마르쿠탄의 분노 on a monster, stun 3 s (2026-11-24)
+        [100000322] = "넘어짐",      // 3 s (2026-12-07 00:22-00:24: 3 times on one target by the same source, each followed by 생존 의지 on it)
         [100001301] = "허점",        // 분쇄격 on a monster: "5초 동안 허점 부여", 5000 ms (2026-11-24 23:00)
         [187800011] = "대지의 약속", // on the monster at every hit of a 호법: "5초 동안 대상의 PVE/PVP 피해 내성 감소", 5000 ms (the caster gets 187300011 at the same time)
         // Effects of the 궁성 skills of 2026-11-24 23:17 (each with the skill whose hit came with it, and the lasting time of its description):

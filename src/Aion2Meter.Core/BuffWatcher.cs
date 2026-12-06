@@ -13,7 +13,7 @@ namespace Aion2Meter.Core;
 public sealed class BuffWatcher
 {
     /// <summary>The buffs that can be chosen.</summary>
-    public static readonly string[] Names = ["구원", "근성", "결계의 주문", "동면", "빙설의 갑주", "명령: 대역", "강철 보호막", "대자연의 숨결", "강인함"];
+    public static readonly string[] Names = ["구원", "근성", "결계의 주문", "동면", "빙설의 갑주", "명령: 대역", "강철 보호막", "대자연의 숨결", "강인함", "전우 보호", "네자칸의 방패", "차단의 권능", "이중 갑옷", "고결의 갑주", "균형의 갑옷", "지켈의 축복", "착취", "돌격 자세", "파동의 갑주"];
 
     private static readonly Dictionary<uint, string> Effects = new()
     {
@@ -25,6 +25,16 @@ public sealed class BuffWatcher
         [151600401] = "강철 보호막",                                // 60 s, on himself: a shield (no change in the number of hits)
         [143500401] = "대자연의 숨결", [143500501] = "대자연의 숨결",   // 6 s / 10 s, on himself: no drop in the damage (a heal over time?), told as a defensive buff all the same
         [100200001] = "강인함", [100200101] = "강인함",   // 5 s / 7 s, no end message and no early refresh in the recordings (837 applications): the end is the time the message tells
+        [122500402] = "전우 보호",                                  // 수호성, 6 s on himself (2026-12-07, in the recording of the cast: its effect on the caster)
+        [123200003] = "네자칸의 방패", [123200004] = "네자칸의 방패", [123200005] = "네자칸의 방패",   // 수호성, 5 s on himself (123200003 seen at the cast)
+        [182400301] = "차단의 권능", [182400401] = "차단의 권능", [182400501] = "차단의 권능",       // 호법성, 20 s on the caster and the party near him: a shield and +15 % defence
+        [121900201] = "이중 갑옷", [121900401] = "이중 갑옷",                                  // 수호성, 14.5 s on himself (121900201 seen at the cast, 2026-12-07)
+        [122300401] = "고결의 갑주", [122300501] = "고결의 갑주",                              // 수호성, 120 s on himself (122300401 seen at the cast)
+        [111300001] = "균형의 갑옷",                                                          // 검성, 10 s on himself (2026-12-07, by the order of the casts; the screen says 충격계 저항 50 %)
+        [112500001] = "지켈의 축복", [112500401] = "지켈의 축복", [112500501] = "지켈의 축복",  // 검성, 10 s on himself (112500001 seen at the cast)
+        [113400271] = "착취", [113400571] = "착취",                                           // what 흡혈의 검 gives for 30 s to the caster and his party (the skill is named by the effect that stays)
+        [114000101] = "돌격 자세", [114000501] = "돌격 자세",                                  // 검성, 12 s on himself (114000101 seen at the cast)
+        [114100001] = "파동의 갑주", [114100401] = "파동의 갑주", [114100501] = "파동의 갑주",   // 검성, 10 s on himself (114100001 seen at the cast)
         [184400401] = "결계의 주문", [184400501] = "결계의 주문",   // 호법성, 4 s (3 s + 1 s of the talent): the life does not go under 10 % (the hits go on, no drop in them)
     };
 

@@ -43,3 +43,49 @@ static class EffectScan
         public HashSet<string> Files = [];
     }
 }
+
+/// <summary>--effect-log: every effect that landed (2A 38) in the recording, in time order (time, target, source, id, duration, kind), with the names of players seen.</summary>
+static class EffectLog
+{
+    public static void Run(string path, TextWriter output)
+    {
+        var pipeline = new Pipeline();
+        var names = new Dictionary<uint, string>();
+        foreach (var f in PcapReader.Read(path))
+            foreach (var e in pipeline.Feed(f.Data, f.LinkType, f.Time))
+            {
+                if (e is not MessageEvent { Message: var m }) continue;
+                if (m is IdentityMessage id) names[id.Entity] = id.Name;
+                if (m is not EffectAppliedMessage a) continue;
+                string N(uint x) => names.TryGetValue(x, out var n) ? n : x.ToString();
+                output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} target={N(a.Target)} src={N(a.Source)} id={a.EffectId} dur={a.DurationMs}ms kind={a.Kind} {EffectNames.Known(a.EffectId)}");
+            }
+    }
+}
+
+/// <summary>--debuff-replay: runs a recording through the session and the debuff watcher like the app and prints what it would tell (on me).</summary>
+static class DebuffReplay
+{
+    public static void Run(string path, TextWriter output)
+    {
+        var frames = PcapReader.Read(path).ToList();
+        using var store = new MeterStore(":memory:");
+        var session = new MeterSession(store, ResetMode.RankingReset, 3, frames[0].Time);
+        session.Start(frames[0].Time);
+        var pipeline = new Pipeline();
+        var watcher = new DebuffWatcher();
+        var ids = new Dictionary<uint, IdentityMessage>();
+        foreach (var f in frames)
+            foreach (var e in pipeline.Feed(f.Data, f.LinkType, f.Time))
+            {
+                session.Handle(e);
+                if (e is not MessageEvent { Message: var m }) continue;
+                if (m is IdentityMessage idm) ids[idm.Entity] = idm;
+                if (m is DuelStatusMessage or DuelMessage) output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} {m}");
+                var told = watcher.Observe(m, session.Matcher.SelfEntity, e.Time, session.Matcher.IsEnemy);
+                if (m is EffectAppliedMessage { EffectId: 100000322 } a)
+                    output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} 넘어짐 target={a.Target} src={a.Source} self={session.Matcher.SelfEntity} srcEnemy={session.Matcher.IsEnemy(a.Source)} myRace={session.Matcher.MyRace()} srcRace={ids.GetValueOrDefault(a.Source)?.Race} srcServer={ids.GetValueOrDefault(a.Source)?.Server} told={told} onMe={watcher.LastOnMe}");
+                else if (told is not null) output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} told {told} onMe={watcher.LastOnMe}");
+            }
+    }
+}

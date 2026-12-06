@@ -57,6 +57,13 @@ internal static class DataUploader
 
     internal static string Url(string path) => ServerBase + path;
 
+    /// <summary>For the party cooldown relay (same server, same certificate, port 8444).</summary>
+    internal const string RelayHost = "161.33.151.67";
+    internal const int RelayPort = 8444;
+    internal static bool RelayPinMatches(System.Security.Cryptography.X509Certificates.X509Certificate? certificate) => UpdateTrust.PinMatches(certificate, Pin);
+    internal static string AppKey => Key;
+    internal static string AppVersion => typeof(DataUploader).Assembly.GetName().Version?.ToString(3) ?? "0";
+
     public const string UpdateRequiredText = "이 버전으로는 더 이상 보낼 수 없습니다. 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.";
     private static bool _updateNoticeShown;
 

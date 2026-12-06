@@ -79,6 +79,22 @@ public sealed class AppSettings
     public bool MarkBoardAlwaysThrough { get; set; }
     public double? MarkBoardLeft { get; set; }
     public double? MarkBoardTop { get; set; }
+    /// <summary>A small window with the cooldowns of my own skills (the base time of each, shortened by <see cref="CooldownReduction"/>).</summary>
+    public bool ShowCooldownBoard { get; set; }
+    public double CooldownBoardFontSize { get; set; } = 11.5;
+    public bool CooldownBoardAlwaysThrough { get; set; }
+    public double? CooldownBoardLeft { get; set; }
+    public double? CooldownBoardTop { get; set; }
+    /// <summary>My 재시전 시간 감소 in percent (typed by the user: the game does not send it).</summary>
+    /// <summary>The groups of the skills the user does not want on the cooldown window (a new skill shows by default).</summary>
+    public List<uint> CooldownHiddenSkills { get; set; } = [];
+    /// <summary>Share my casts with the members of my party who use the app, and show theirs (docs/PARTY_COOLDOWN.md). Off until the user agrees.</summary>
+    public bool ShareCooldowns { get; set; }
+    /// <summary>What the relay server gave when the developer code was right (never the code itself): the party cooldown feature is hidden and off without it.</summary>
+    public string DevToken { get; set; } = "";
+    public double CooldownReduction { get; set; }
+    /// <summary>Read the reduction from my stat sheet (sent when I enter a zone) instead of the typed value.</summary>
+    public bool CooldownReductionAuto { get; set; } = true;
     /// <summary>A short tone (and a note on the main window) when someone with a party mark on him comes into my view.</summary>
     public bool MarkAlert { get; set; }
     public int MarkAlertVolume { get; set; } = 60;

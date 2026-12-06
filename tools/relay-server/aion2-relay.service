@@ -1,0 +1,25 @@
+[Unit]
+Description=AION2 meter party cooldown relay
+After=network.target
+
+[Service]
+User=aion2up
+Group=aion2up
+Environment=PORT=8444
+Environment=CERT=/etc/aion2-upload/cert.pem
+Environment=KEY=/run/credentials/aion2-relay.service/key.pem
+Environment=KEY_FILE=/etc/aion2-upload/upload.key
+LoadCredential=key.pem:/etc/aion2-upload/key.pem
+ExecStart=/usr/bin/python3 /opt/aion2-relay/relay.py
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=512M
+CPUQuota=100%
+TasksMax=64
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

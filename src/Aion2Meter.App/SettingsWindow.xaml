@@ -615,7 +615,10 @@
                             <CheckBox x:Name="SelfBuffAlert" Content="다른 사람이 건 선택한 버프가 나에게 걸리면 짧은 알림음" Click="OnSelfBuffChanged" />
                             <StackPanel Orientation="Horizontal" Margin="24,6,0,0">
                                 <CheckBox x:Name="SelfBuffGuwon" Content="구원" Click="OnSelfBuffChanged" Margin="0,0,16,0" />
-                                <CheckBox x:Name="SelfBuffGyegye" Content="결계의 주문" Click="OnSelfBuffChanged" />
+                                <CheckBox x:Name="SelfBuffGyegye" Content="결계의 주문" Click="OnSelfBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="SelfBuffJeonu" Content="전우 보호" Click="OnSelfBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="SelfBuffNezakan" Content="네자칸의 방패" Click="OnSelfBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="SelfBuffChadan" Content="차단의 권능" Click="OnSelfBuffChanged" />
                             </StackPanel>
                             <DockPanel Margin="24,6,0,0">
                                 <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
@@ -666,7 +669,17 @@
                                 <CheckBox x:Name="TargetBuffDaeyeok" Content="명령: 대역" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
                                 <CheckBox x:Name="TargetBuffGangbo" Content="강철 보호막" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
                                 <CheckBox x:Name="TargetBuffDaejayeon" Content="대자연의 숨결" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
-                                <CheckBox x:Name="TargetBuffGangin" Content="강인함" Click="OnTargetBuffChanged" />
+                                <CheckBox x:Name="TargetBuffGangin" Content="강인함" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffJeonu" Content="전우 보호" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffNezakan" Content="네자칸의 방패" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffChadan" Content="차단의 권능" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffIjung" Content="이중 갑옷" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffGogyeol" Content="고결의 갑주" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffGyunhyeong" Content="균형의 갑옷" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffJikel" Content="지켈의 축복" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffChwichwi" Content="착취" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffDolgyeok" Content="돌격 자세" Click="OnTargetBuffChanged" Margin="0,0,16,0" />
+                                <CheckBox x:Name="TargetBuffPado" Content="파동의 갑주" Click="OnTargetBuffChanged" />
                             </WrapPanel>
                             <DockPanel Margin="24,6,0,0">
                                 <TextBlock Text="소리 크기" Width="70" VerticalAlignment="Center" />
@@ -730,6 +743,32 @@
                             </DockPanel>
                         </StackPanel>
                     </Border>
+
+                    <Border x:Name="CooldownCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="파티 쿨타임" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="ShowCooldownBoard" Content="같은 파티원이 쓴 스킬의 남은 쿨타임을 작은 창에 보여 주기 (내 스킬은 게임에서 봅니다)" Click="OnCooldownBoardChanged" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="서버는 스킬을 쓴 때만 알려 주고 쿨타임 길이는 알려 주지 않아서, 스킬마다 정해 둔 기본 시간(소환 부활과 구원은 스킬 레벨에 따라 줄어듦)에서 아래 재시전 시간 감소를 뺀 시간으로 셉니다. 앱을 켠 뒤에 쓴 스킬만 보이고, 창은 끌어서 옮깁니다." />
+                            <TextBlock Text="보여 줄 스킬" Margin="24,10,0,2" />
+                            <StackPanel x:Name="CooldownSkillList" Margin="24,0,0,0" />
+                            <CheckBox x:Name="CooldownReductionAuto" Content="재시전 감소를 내 능력치에서 자동으로 읽기 (지역에 들어올 때 갱신, 창 제목 아래에 값이 나옴)" Click="OnCooldownBoardChanged" Margin="24,8,0,0" />
+                            <DockPanel Margin="24,8,0,0">
+                                <TextBlock Text="직접 입력" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="CooldownReductionText" DockPanel.Dock="Right" Width="50" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="CooldownReductionSlider" Minimum="0" Maximum="60" TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnCooldownReduction" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" Text="자동으로 읽기를 끄거나 값을 못 읽었을 때 쓰는 값입니다. 게임 능력치 창의 재시전 시간(예: -24.7%)에서 마이너스를 뗀 수를 넣습니다." />
+                            <DockPanel Margin="24,8,0,0">
+                                <TextBlock Text="글자 크기" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="CooldownBoardFontText" DockPanel.Dock="Right" Width="50" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="CooldownBoardFontSlider" Minimum="8" Maximum="24" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnCooldownBoardFontSize" />
+                            </DockPanel>
+                            <CheckBox x:Name="ShareCooldowns" Content="같은 파티에서 이 앱을 쓰는 사람과 스킬 쿨타임 공유하기" Click="OnShareCooldownsChanged" Margin="24,12,0,0" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="48,2,0,0" Text="파티에 있는 동안 내가 쓴 스킬(종류, 그때의 레벨·재시전 감소율)이 서버를 거쳐 같은 파티원의 앱에 전달되고, 파티원이 쓴 스킬이 이 창에 &quot;스킬 이름 (이름 앞 두 글자)&quot;로 나옵니다. 서버는 저장하지 않습니다. 기본은 꺼짐이고, 켤 때 한 번 안내를 보여 줍니다." />
+                            <CheckBox x:Name="CooldownBoardAlwaysThrough" Content="'메인창만 마우스 통과'를 켜 놓아도 이 창은 마우스가 통과하게 하기" Click="OnCooldownBoardChanged" Margin="24,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
@@ -868,6 +907,17 @@
                                 <Button Content="문의하기…" Click="OnContact" ToolTip="문의를 서버로 보냅니다" />
                                 <TextBlock x:Name="ContactText" Text="arank8934@gmail.com" VerticalAlignment="Center" Margin="10,0,0,0" />
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="개발자 코드" Style="{StaticResource Section}" />
+                            <StackPanel x:Name="DevCodeRow" Orientation="Horizontal">
+                                <PasswordBox x:Name="DevCodeBox" Width="200" />
+                                <Button x:Name="DevCodeButton" Content="확인" Click="OnDevCode" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="DevCodeNote" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
                         </StackPanel>

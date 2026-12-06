@@ -72,6 +72,18 @@ public class ArenaTests
         Assert.False(matcher.IsEnemy(12900));
     }
 
+
+    [Fact]
+    public void The_one_who_asked_for_the_duel_is_hostile_although_the_message_names_his_entity_as_mine()
+    {
+        // 2026-12-07: when the other one asks for the duel, the status message carries HIS entity as "my entity" and his name first
+        var matcher = new KillMatcher();
+        matcher.EnterWorld(985, "호현", 1, 1019);
+        matcher.OnIdentity(new IdentityMessage(9505, "수호두부", 50, 1, 1019));
+        matcher.OnDuelStatus(new DuelStatusMessage(9505, 2, "수호두부", "호현"));
+        Assert.True(matcher.IsEnemy(9505));
+        Assert.False(matcher.IsEnemy(985));
+    }
     [Fact]
     public void Everyone_in_the_arena_is_hostile_whatever_the_race()
     {

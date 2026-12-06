@@ -11,6 +11,7 @@
         <SolidColorBrush x:Key="LivePanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="BuffBoardPanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="MarkBoardPanelBrush" Color="#F70F141A" />
+        <SolidColorBrush x:Key="CooldownBoardPanelBrush" Color="#F70F141A" />
         <SolidColorBrush x:Key="PanelEdgeBrush" Color="#2E5EEAD4" />
         <SolidColorBrush x:Key="TileBrush" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="LineBrush" Color="#1FFFFFFF" />

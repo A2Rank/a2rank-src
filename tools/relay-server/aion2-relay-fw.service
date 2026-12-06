@@ -1,0 +1,11 @@
+[Unit]
+Description=Allow TCP 8444 for the AION2 party cooldown relay
+After=network.target k3s.service aion2-upload-fw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/aion2-relay-fw.sh
+
+[Install]
+WantedBy=multi-user.target

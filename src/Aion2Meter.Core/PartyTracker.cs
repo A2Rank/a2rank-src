@@ -41,6 +41,12 @@ public sealed class PartyTracker
         return true;
     }
 
+    /// <summary>The members by character id (a name is empty while unknown); empty outside a party. The entry of id 0 is me while the party is known only from status messages.</summary>
+    public IReadOnlyDictionary<ulong, string> Members => PartyId is null ? new Dictionary<ulong, string>() : _members;
+
+    /// <summary>My own character id: the member that carries my name (null while the game has not named me in the party).</summary>
+    public ulong? SelfId(string selfName) => PartyId is null || selfName.Length == 0 ? null : _members.Where(m => m.Key != Me && m.Value == selfName).Select(m => (ulong?)m.Key).FirstOrDefault();
+
     /// <summary>Names of the members known by name.</summary>
     public IEnumerable<string> Names => _members.Values.Where(n => n.Length > 0);
 
