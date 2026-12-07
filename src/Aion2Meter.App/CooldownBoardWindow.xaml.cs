@@ -24,8 +24,29 @@ public partial class CooldownBoardWindow : Window
 
     private double _size = 11.5;
 
-    /// <summary>The line under the title (the reduction that the times are counted with).</summary>
+    private bool _party = true, _aimed;
+
+    /// <summary>The line under the title of the party side (the recognition of the members).</summary>
     public string Subtitle { set => SubtitleText.Text = value; }
+
+    /// <summary>The line under the title of the aimed side (who is aimed at).</summary>
+    public string AimedSubtitle { set => AimedSubtitleText.Text = value; }
+
+    /// <summary>Which sides are shown: the party on the left, the aimed player on the right (one window, split in two).</summary>
+    public void SetSides(bool party, bool aimed)
+    {
+        if (party == _party && aimed == _aimed) return;
+        (_party, _aimed) = (party, aimed);
+        PartySection.Visibility = party ? Visibility.Visible : Visibility.Collapsed;
+        AimedSection.Visibility = aimed ? Visibility.Visible : Visibility.Collapsed;
+        GapColumn.Width = new GridLength(party && aimed ? 12 : 0);
+        PartyColumn.Width = new GridLength(party ? 1 : 0, GridUnitType.Star);
+        AimedColumn.Width = new GridLength(aimed ? 1 : 0, GridUnitType.Star);
+        Divider.Visibility = party && aimed ? Visibility.Visible : Visibility.Collapsed;
+        Width = Math.Round(WidthFor(_size));
+    }
+
+    private double WidthFor(double size) => (_party && _aimed ? 400 : 200) * size / 11.5;
 
     /// <summary>The size of the text: the whole window is scaled with it, 11.5 being the usual size.</summary>
     public double TextSize
@@ -38,21 +59,27 @@ public partial class CooldownBoardWindow : Window
             _size = value;
             double scale = value / 11.5;
             Root.LayoutTransform = new ScaleTransform(scale, scale);
-            Width = Math.Round(200 * scale);
+            Width = Math.Round(WidthFor(value));
         }
     }
 
-    public void Display(IReadOnlyList<(string Name, double Left, double Total)> skills)
+    /// <summary>The party side.</summary>
+    public void Display(IReadOnlyList<(string Name, double Left, double Total)> skills) => Fill(Rows, Empty, skills);
+
+    /// <summary>The side of the aimed player.</summary>
+    public void DisplayAimed(IReadOnlyList<(string Name, double Left, double Total)> skills) => Fill(AimedRows, AimedEmpty, skills);
+
+    private void Fill(StackPanel rows, TextBlock empty, IReadOnlyList<(string Name, double Left, double Total)> skills)
     {
-        Empty.Visibility = skills.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        while (Rows.Children.Count > skills.Count) Rows.Children.RemoveAt(Rows.Children.Count - 1);
-        while (Rows.Children.Count < skills.Count) Rows.Children.Add(NewRow());
+        empty.Visibility = skills.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        while (rows.Children.Count > skills.Count) rows.Children.RemoveAt(rows.Children.Count - 1);
+        while (rows.Children.Count < skills.Count) rows.Children.Add(NewRow());
         var accent = (SolidColorBrush)FindResource("AccentBrush");
         var muted = (SolidColorBrush)FindResource("FaintBrush");
         for (int i = 0; i < skills.Count; i++)
         {
             var (name, left, total) = skills[i];
-            var panel = (StackPanel)((Border)Rows.Children[i]).Child;
+            var panel = (StackPanel)((Border)rows.Children[i]).Child;
             var top = (Grid)panel.Children[0];
             ((TextBlock)top.Children[0]).Text = name;
             var time = (TextBlock)top.Children[1];

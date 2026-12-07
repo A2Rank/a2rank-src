@@ -96,6 +96,16 @@ public sealed class KillMatcher
     }
 
     /// <summary>Name, server and class of a player entity as far as the game told them; null when not known.</summary>
+    /// <summary>A character I saw come into view, by the id of its identity message: its name and server (null when I did not see it).</summary>
+    public (string Name, int Server)? SeenCharacter(uint characterId) =>
+        _byCharacterId.TryGetValue(characterId, out var seen) && seen.Who.Name.Length > 0 ? (seen.Who.Name, seen.Who.Server) : null;
+
+    /// <summary>The character id the identity message of this entity carried (0 = not known).</summary>
+    public uint CharacterIdOf(uint entity) => _identities.TryGetValue(entity, out var c) ? c.CharacterId : 0;
+
+    /// <summary>The name of a character I saw come into view (by the id of its identity message), null when I did not.</summary>
+    public string? NameOfCharacter(uint characterId) => _byCharacterId.TryGetValue(characterId, out var seen) && seen.Who.Name.Length > 0 ? seen.Who.Name : null;
+
     public (string Name, int Server, int Class)? Who(uint entity) =>
         _identities.TryGetValue(entity, out var c) && c.Name.Length > 0 ? (c.Name, c.Server, c.Class) : null;
 

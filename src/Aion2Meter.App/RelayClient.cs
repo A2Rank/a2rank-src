@@ -101,6 +101,34 @@ internal sealed class RelayClient : IDisposable
         catch (Exception ex) { return (null, "connect: " + ex.GetType().Name); }
     }
 
+    /// <summary>Sends one file (already compressed) to the developer packet store of the server.</summary>
+    /// <returns>An empty text when the server took it, else why not.</returns>
+    public static async Task<string> UploadPackets(string name, byte[] data, string who, string devToken)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(DataUploader.RelayHost, DataUploader.RelayPort, limit.Token);
+            using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) => DataUploader.RelayPinMatches(certificate));
+            await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = DataUploader.RelayHost }, limit.Token);
+            var utf8 = new UTF8Encoding(false);
+            string hello = JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["hello"] = 1, ["key"] = DataUploader.AppKey, ["app"] = DataUploader.AppVersion, ["me"] = who, ["dev"] = devToken,
+                ["packets"] = 1, ["name"] = name, ["size"] = data.Length,
+            });
+            await tls.WriteAsync(utf8.GetBytes(hello + "\n"), limit.Token);
+            await tls.WriteAsync(data, limit.Token);
+            await tls.FlushAsync(limit.Token);
+            using var reader = new StreamReader(tls, utf8);
+            using var doc = JsonDocument.Parse(await reader.ReadLineAsync(limit.Token) ?? "{}");
+            if (doc.RootElement.TryGetProperty("ok", out _)) return "";
+            return doc.RootElement.TryGetProperty("err", out var err) ? err.GetString() ?? "?" : "no answer";
+        }
+        catch (Exception ex) { return "connect: " + ex.GetType().Name; }
+    }
+
     private string PartyLine() => JsonSerializer.Serialize(new Dictionary<string, object> { ["party"] = _party });
 
     private void Send(string line)

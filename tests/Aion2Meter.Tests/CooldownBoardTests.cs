@@ -39,7 +39,7 @@ public class CooldownBoardTests
         Assert.True(board.Observe(new SkillCastMessage(17390040), T0));
         Assert.True(board.Observe(new SkillCastMessage(17270052), T0));
         var both = board.Snapshot(T0, 0);
-        Assert.Equal([("소환 부활", 82.0), ("구원", 102.0)], both.Select(c => (c.Name, c.Total)));
+        Assert.Equal([("소환 부활", 82.0), ("구원", 112.0)], both.Select(c => (c.Name, c.Total)));
         board.Observe(new SkillLevelsMessage(new Dictionary<uint, int> { [17270000] = 20, [17390000] = 1 }), T0);
         Assert.Equal([120.0, 112.0], board.Snapshot(T0, 0).Select(c => c.Total));
     }
@@ -62,7 +62,7 @@ public class CooldownBoardTests
     {
         var board = new CooldownBoard();
         foreach (var id in new uint[] { 18240040, 18250050, 18440040 }) board.Observe(new SkillCastMessage(id), T0);
-        Assert.Equal([90.0, 90.0, 140.0], board.Snapshot(T0, 0).Select(c => c.Total));   // 결계의 주문 at 21: 180 - 2 x 20 = 140 s (the user, 2026-12-07)
+        Assert.Equal([90.0, 90.0, 142.0], board.Snapshot(T0, 0).Select(c => c.Total));   // 결계의 주문 at 20 (the default): 180 - 2 x 19 = 142 s (the user, 2026-12-07)
         board.Observe(new SkillLevelsMessage(new Dictionary<uint, int> { [18250000] = 4 }), T0);
         Assert.Equal(120, board.Snapshot(T0, 0)[1].Total);
     }

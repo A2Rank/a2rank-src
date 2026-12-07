@@ -410,12 +410,33 @@ public partial class SettingsWindow : Window
     }
 
 
+    private void OnAimedSkillChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not CheckBox { Tag: uint group } box) return;
+        _controller.SetAimedSkillShown(group, box.IsChecked == true);
+    }
+
     private void OnCooldownBoardFontSize(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (CooldownBoardFontText is null) return; // during InitializeComponent
         CooldownBoardFontText.Text = $"{e.NewValue:0.#}";
+        if (AimedFontSlider is not null && AimedFontSlider.Value != e.NewValue) AimedFontSlider.Value = e.NewValue;   // (the same window: both sliders show the one size)
         if (_loading) return;
         _controller.SetCooldownBoardFontSize(e.NewValue);
+    }
+
+    private void OnAimedFontSize(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (AimedFontText is null) return; // during InitializeComponent
+        AimedFontText.Text = $"{e.NewValue:0.#}";
+        if (CooldownBoardFontSlider is not null && CooldownBoardFontSlider.Value != e.NewValue) CooldownBoardFontSlider.Value = e.NewValue;   // saves through its own handler
+    }
+
+    private void OnAimedThroughChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        CooldownBoardAlwaysThrough.IsChecked = AimedAlwaysThrough.IsChecked;
+        OnCooldownBoardChanged(sender, e);
     }
 
     private void OnCooldownReduction(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -436,12 +457,38 @@ public partial class SettingsWindow : Window
         ShowDevMode(problem);
     }
 
+    private async void OnSendPacketsNow(object sender, RoutedEventArgs e)
+    {
+        SendPacketsButton.IsEnabled = false;
+        SendPacketsNote.Text = "보내는 중...";
+        SendPacketsNote.Text = await _controller.SendPacketsNow();
+        SendPacketsButton.IsEnabled = true;
+    }
+
+    private void OnDevOptionsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetDevEnabled(DevEnabledBox.IsChecked == true, DevUploadBox.IsChecked == true);
+        ShowDevMode();
+    }
+
     private void ShowDevMode(string problem = "")
     {
-        bool on = _controller.DevMode;
-        CooldownCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        DevCodeRow.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        DevCodeNote.Text = on ? "개발자 모드를 쓰는 중입니다. 앱을 업데이트해도 유지됩니다." : problem;
+        bool on = _controller.DevMode, has = _controller.HasDevToken;
+        DevCodeRow.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+        DevOptions.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        _loading = true;
+        DevEnabledBox.IsChecked = on;
+        DevUploadBox.IsChecked = _controller.Settings.UploadPackets;
+        DevUploadBox.IsEnabled = on;
+        _loading = false;
+        DevCodeNote.Text = has ? (on ? "개발자 모드를 쓰는 중입니다. 앱을 업데이트해도 유지됩니다. 패킷 녹화는 다음 측정 시작부터 적용됩니다." : "개발자 모드가 꺼져 있습니다. 켜면 코드를 다시 넣지 않아도 됩니다.") : problem;
+    }
+
+    private void OnAimedCooldownBoardChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetAimedCooldownBoard(ShowAimedCooldownBoard.IsChecked == true);
     }
 
     private void OnShareCooldownsChanged(object sender, RoutedEventArgs e)
@@ -459,7 +506,8 @@ public partial class SettingsWindow : Window
     private void OnCooldownBoardChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _controller.SetCooldownBoard(ShowCooldownBoard.IsChecked == true, CooldownBoardAlwaysThrough.IsChecked == true, CooldownReductionAuto.IsChecked == true);
+        AimedAlwaysThrough.IsChecked = CooldownBoardAlwaysThrough.IsChecked;
+        _controller.SetCooldownBoard(ShowCooldownBoard.IsChecked == true, CooldownBoardAlwaysThrough.IsChecked == true);
     }
     private void OnMarkBoardChanged(object sender, RoutedEventArgs e)
     {
@@ -585,16 +633,23 @@ public partial class SettingsWindow : Window
         MarkBoardFontText.Text = $"{s.MarkBoardFontSize:0.#}";
         ShowDevMode();
         ShowCooldownBoard.IsChecked = s.ShowCooldownBoard;
+        ShowAimedCooldownBoard.IsChecked = s.ShowAimedCooldownBoard;
         ShareCooldowns.IsChecked = s.ShareCooldowns;
         CooldownSkillList.Children.Clear();
-        foreach (var skill in CooldownBoard.Skills)
+        foreach (var skill in CooldownBoard.Skills.Where(k => !CooldownBoard.AimedOnly.Contains(k.Group)))
         {
             var box = new CheckBox { Content = skill.Name, Tag = skill.Group, IsChecked = !s.CooldownHiddenSkills.Contains(skill.Group), Margin = new Thickness(0, 2, 0, 0) };
             box.Click += OnCooldownSkillChanged;
             CooldownSkillList.Children.Add(box);
         }
-        CooldownBoardAlwaysThrough.IsChecked = s.CooldownBoardAlwaysThrough;
-        CooldownReductionAuto.IsChecked = s.CooldownReductionAuto;
+        AimedSkillList.Children.Clear();
+        foreach (var skill in CooldownBoard.Skills)
+        {
+            var box = new CheckBox { Content = skill.Name, Tag = skill.Group, IsChecked = !s.AimedHiddenSkills.Contains(skill.Group), Margin = new Thickness(0, 2, 0, 0) };
+            box.Click += OnAimedSkillChanged;
+            AimedSkillList.Children.Add(box);
+        }
+        CooldownBoardAlwaysThrough.IsChecked = AimedAlwaysThrough.IsChecked = s.CooldownBoardAlwaysThrough;
         if (CooldownBoardFontSlider.Value != s.CooldownBoardFontSize) CooldownBoardFontSlider.Value = s.CooldownBoardFontSize;
         CooldownBoardFontText.Text = $"{s.CooldownBoardFontSize:0.#}";
         if (CooldownReductionSlider.Value != s.CooldownReduction) CooldownReductionSlider.Value = s.CooldownReduction;

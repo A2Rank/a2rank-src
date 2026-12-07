@@ -15,6 +15,7 @@ Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
+ReadWritePaths=/var/lib/aion2-packets
 PrivateTmp=yes
 MemoryMax=512M
 CPUQuota=100%

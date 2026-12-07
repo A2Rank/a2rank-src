@@ -239,6 +239,8 @@ public sealed class MeterSession
                 break;
             case PartyMessage m:
                 if ((m is PartyStatusMessage st ? Party.Observe(st, time) : Party.Handle(m, Matcher.SelfName))) Changed?.Invoke();
+                // a member heard only by id who came into view before the party was noticed: his identity is already known
+                if (m is PartyStatusMessage known && known.CharacterId != 0 && Matcher.NameOfCharacter((uint)known.CharacterId) is { } seenName && Party.Name(known.CharacterId, seenName)) Changed?.Invoke();
                 break;
             case FieldBossMessage m:
                 OnFieldBoss(m, time);

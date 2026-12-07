@@ -31,13 +31,88 @@ public sealed class Controller : IDisposable
     private readonly MarkBoardWindow _markBoard = new();
     private readonly MarkBoard _marks = new();
     private readonly CooldownBoardWindow _cooldownBoard = new();
+    private readonly PartyCooldownBoard _aimedCooldowns = new();   // by entity number: the casts of every player in view, shown for the one I aim at
     private readonly CooldownBoard _cooldowns = new();
     private readonly PartyCooldownBoard _remoteCooldowns = new();
     private readonly RelayClient _relay = new();
 
-    /// <summary>The party cooldown feature (the window, the sharing) is only for those who gave the developer code the server accepts.</summary>
-    public bool DevMode => !string.IsNullOrEmpty(Settings.DevToken);
-    private bool Sharing => DevMode && Settings.ShareCooldowns;
+    /// <summary>The developer mode (only the packet recording and upload are left in it): for those who gave the developer code the server accepts.</summary>
+    public bool DevMode => HasDevToken && !Settings.DevDisabled;
+    public bool HasDevToken => !string.IsNullOrEmpty(Settings.DevToken);
+    /// <summary>The packets are recorded and sent to the developer server.</summary>
+    private bool UploadingPackets => DevMode && Settings.UploadPackets;
+    private bool Sharing => Settings.ShareCooldowns;
+    private readonly Dictionary<ulong, long> _recastAt = [];
+    private readonly HashSet<ulong> _recastBusy = [];
+    private readonly HashSet<ulong> _recastFailed = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(ulong Member, double? Percent)> _recastIn = new();
+    private const long RecastEveryMs = 300_000;
+
+    /// <summary>Forgets what is known of the party members' casts (and what was read of them: it is read again).</summary>
+    private void ClearRemote()
+    {
+        _remoteCooldowns.Clear();
+        _recastAt.Clear();
+        _recastFailed.Clear();
+    }
+
+    /// <summary>
+    /// Members of my party who do not use the app: their 재시전 시간 감소 is read from their page of the official character search as soon as I know who they are (name and server come from their identity message),
+    /// then every five minutes (one small request each) to notice a change of title or equipment. The name and the server go to aion2.plaync.com, as when I click a name. A member whose own app sent a cast is not asked.
+    /// </summary>
+    private void RefreshRecasts()
+    {
+        long now = Environment.TickCount64;
+        foreach (var id in Session.Party.Members.Keys)
+        {
+            if (id == 0 || id > uint.MaxValue || _recastBusy.Contains(id) || _remoteCooldowns.UsesApp(id)) continue;
+            if (_recastAt.TryGetValue(id, out long at) && now - at < RecastEveryMs) continue;
+            if (Session.Matcher.SeenCharacter((uint)id) is not { } who || who.Name == Session.Matcher.SelfName) continue;
+            _recastAt[id] = now;
+            _recastBusy.Add(id);
+            _ = Task.Run(async () =>
+            {
+                double? percent = await NcClient.RecastAsync(who.Name, who.Server, CancellationToken.None);
+                if (percent is not null) Log.Write($"recast: {who.Name} reads {percent:0.0}% on the official page");
+                _recastIn.Enqueue((id, percent));
+            });
+        }
+    }
+
+    /// <summary>
+    /// The line under the title of the party cooldown window: "인식 완료" when the 재시전 감소 of every other member is known (read from the official page, or sent by his own app), else the names of those the page could not give
+    /// ("이름 인식 실패") and how many are still being looked up (not in view yet, or the answer is on its way).
+    /// </summary>
+    private string RecognitionText()
+    {
+        if (Session.Party.Size < 2) return "파티 없음";
+        ulong? self = Session.Party.SelfId(Session.Matcher.SelfName);
+        var failed = new List<string>();
+        int waiting = 0;
+        foreach (var (id, name) in Session.Party.Members)
+        {
+            if (id == 0 || id == self || (name.Length > 0 && name == Session.Matcher.SelfName)) continue;
+            if (_remoteCooldowns.UsesApp(id) || _remoteCooldowns.KnowsReduction(id)) continue;
+            if (_recastFailed.Contains(id)) failed.Add(name.Length > 0 ? name : (Session.Matcher.SeenCharacter((uint)id)?.Name ?? "알 수 없음"));
+            else waiting++;
+        }
+        var parts = new List<string>();
+        if (failed.Count > 0) parts.Add(string.Join(", ", failed) + " 인식 실패");
+        if (waiting > 0) parts.Add($"인식 중 {waiting}명");
+        return parts.Count == 0 ? "인식 완료" : string.Join(" · ", parts);
+    }
+
+    /// <summary>Casts of party members seen in the game only need the window to be on: nothing is sent for that.</summary>
+    private bool Watching => Settings.ShowCooldownBoard;
+    private bool AimedWatching => Settings.ShowAimedCooldownBoard;
+
+    /// <summary>Switches the developer mode on or off (the token is kept).</summary>
+    public void SetDevEnabled(bool enabled, bool uploadPackets)
+    {
+        Settings.DevDisabled = !enabled;
+        Settings.UploadPackets = uploadPackets;
+        SaveSettings();
+    }
 
     /// <summary>Asks the server whether the code is right; keeps the token it answers with.</summary>
     /// <returns>An empty text when it worked, else what to tell the user.</returns>
@@ -45,18 +120,23 @@ public sealed class Controller : IDisposable
     {
         var (token, error) = await RelayClient.Unlock(code.Trim());
         if (token is null) return error switch { "code" => "코드가 맞지 않습니다.", "slow" => "너무 많이 틀렸습니다. 잠시 뒤에 다시 해 주세요.", _ => "서버에 연결하지 못했습니다 (" + error + ")." };
+        var agree = MessageBox.Show(
+            "개발자 모드에서는 녹화한 패킷(근처 플레이어의 이름과 캐릭터 정보가 들어 있습니다)이 10분마다 개발자 서버로 올라가고, 서버에 일정 용량까지만 보관됩니다.\n설정 > 정보의 개발자 코드 칸에서 언제든 개발자 모드나 패킷 올리기를 끌 수 있습니다.\n\n개발자 모드를 켜시겠습니까?",
+            "개발자 모드", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (agree != MessageBoxResult.Yes) return "취소했습니다.";
         Settings.DevToken = token;
+        Settings.DevDisabled = false;
         SaveSettings();
         return "";
     }
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string From, RelayCast Cast)> _relayIn = new();
     private long _relaySyncedAt;
-    private readonly Queue<(uint Entity, uint Group, bool Started, DateTimeOffset Time, bool Canceled)> _sightings = new();
+    private readonly Queue<(uint Entity, uint Group, bool Started, DateTimeOffset Time, bool Canceled, int Level)> _sightings = new();
     /// <summary>My cast with a cast time waits here until it is clear it was not cut off (the cancel comes ~0.65 s after the start).</summary>
     private (RelayCast Cast, long At)? _pendingRelay;
     private const long PendingMs = 1500;
     private readonly ReductionTracker _reduction = new();
-    private double CooldownReductionNow => Settings.CooldownReductionAuto && _reduction.Percent is double detected ? detected : Settings.CooldownReduction;
+    private double CooldownReductionNow => _reduction.Percent is double detected ? detected : Settings.CooldownReduction;
     private readonly ReleaseWindow _release;
     private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon? _tray;
@@ -93,7 +173,7 @@ public sealed class Controller : IDisposable
         Session.ScheduleChanged += () => { var now = DateTimeOffset.Now; Log.Write($"schedule: artifact {Session.NextArtifact(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextArtifact(now).Source}), nahma {Session.NextNahma(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextNahma(now).Source})"); };
         Session.Changed += () => _dirty = true;
         _relay.CastReceived += (from, cast) => _relayIn.Enqueue((from, cast));
-        _relay.DevRefused += () => Application.Current?.Dispatcher.BeginInvoke(() => { Settings.DevToken = ""; SaveSettings(); _relay.Stop(); _remoteCooldowns.Clear(); Log.Write("relay: developer token refused, locked"); });
+        _relay.DevRefused += () => Application.Current?.Dispatcher.BeginInvoke(() => { Settings.DevToken = ""; SaveSettings(); _relay.Stop(); ClearRemote(); Log.Write("relay: developer token refused, locked"); });
         Session.WindowClosed += OnWindowClosed;
         _capture.Events += events =>
         {
@@ -760,7 +840,7 @@ public sealed class Controller : IDisposable
     /// </summary>
     private void KeepRecordingsSmall()
     {
-        if (!Settings.RecordPackets && !RecordEverythingNow) return;
+        if (!Settings.RecordPackets && !RecordEverythingNow && !UploadingPackets) return;
         try
         {
 #if DEVBUILD
@@ -769,12 +849,100 @@ public sealed class Controller : IDisposable
             const long limit = RecordingFolder.LimitBytes;
 #endif
             if (_capture.RecordingPath is { } current && File.Exists(current) && new FileInfo(current).Length > RecordingFolder.MaxFileBytes) CutRecording();
+            // developer mode: a recording is ended every 10 minutes so that it can go to the server
+            if (UploadingPackets && _capture.RecordingPath is { } running && File.Exists(running) && DateTime.UtcNow - File.GetCreationTimeUtc(running) >= PacketCut) CutRecording();
+            UploadFinishedRecordings();
             var (deleted, freed) = RecordingFolder.Trim(EffectiveRecordingFolder, limit, _capture.RecordingPath);
             if (deleted > 0) Log.Write($"recordings: over {limit / 1048576} MB, deleted the {deleted} oldest ({freed / 1048576} MB)");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Write("recordings: " + e.Message);   // tried again a little later
+        }
+    }
+
+    private static readonly TimeSpan PacketCut = TimeSpan.FromMinutes(10);
+    private Task? _packetUpload;
+    private DateTime _packetRetryAt;
+    private HashSet<string>? _sentPackets;
+    private static string SentPacketsFile => Path.Combine(Paths.Root, "packets-sent.txt");
+
+    /// <summary>Sends the finished recordings of the last day that did not go yet, one at a time (a failure is tried again after a minute).</summary>
+    private void UploadFinishedRecordings()
+    {
+        if (!UploadingPackets || _packetManual || (_packetUpload is not null && !_packetUpload.IsCompleted) || DateTime.UtcNow < _packetRetryAt) return;
+        if (NextUnsentRecording() is { } next) _packetUpload = Task.Run(() => UploadPacketFile(next));
+    }
+
+    private bool _packetManual;
+
+    /// <summary>The oldest finished recording of the last day that did not go yet.</summary>
+    private string? NextUnsentRecording()
+    {
+        _sentPackets ??= File.Exists(SentPacketsFile) ? [.. File.ReadAllLines(SentPacketsFile)] : [];
+        string? current = _capture.RecordingPath;
+        return Directory.Exists(EffectiveRecordingFolder)
+            ? Directory.EnumerateFiles(EffectiveRecordingFolder, "capture-*.pcap")
+                .Where(f => f != current && !_sentPackets.Contains(Path.GetFileName(f)) && File.GetLastWriteTimeUtc(f) > DateTime.UtcNow.AddHours(-24))
+                .OrderBy(File.GetLastWriteTimeUtc).FirstOrDefault()
+            : null;
+    }
+
+    /// <summary>The button "send now": ends the recording in progress and sends everything that did not go yet.</summary>
+    /// <returns>What to tell the user.</returns>
+    public async Task<string> SendPacketsNow()
+    {
+        if (!UploadingPackets) return "개발자 모드와 패킷 올리기를 켜 주세요.";
+        if (_packetManual) return "이미 보내는 중입니다.";
+        _packetManual = true;
+        try
+        {
+            CutRecording();
+            if (_packetUpload is { } running) await running;
+            _packetRetryAt = DateTime.MinValue;
+            int sent = 0;
+            while (sent < 50 && NextUnsentRecording() is { } next)
+            {
+                if (!await UploadPacketFile(next)) return (sent > 0 ? $"{sent}개를 보낸 뒤 " : "") + "실패했습니다 (로그 확인).";
+                sent++;
+            }
+            return sent == 0 ? "보낼 파일이 없습니다 (녹화 중이 아니었거나 이미 모두 보냈습니다)." : $"파일 {sent}개를 보냈습니다.";
+        }
+        finally { _packetManual = false; }
+    }
+
+    private async Task<bool> UploadPacketFile(string path)
+    {
+        string name = Path.GetFileName(path);
+        try
+        {
+            byte[] gz;
+            using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var buffer = new MemoryStream())
+            {
+                using (var zip = new System.IO.Compression.GZipStream(buffer, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) await input.CopyToAsync(zip);
+                gz = buffer.ToArray();
+            }
+            string error = gz.Length > 20 * 1024 * 1024 ? "toolarge" : await RelayClient.UploadPackets(name + ".gz", gz, "d" + Settings.DevToken[..Math.Min(12, Settings.DevToken.Length)], Settings.DevToken);
+            if (error.Length == 0 || error == "toolarge")
+            {
+                _sentPackets!.Add(name);
+                File.AppendAllText(SentPacketsFile, name + "\n");
+                Log.Write(error.Length == 0 ? $"packets: sent {name} ({gz.Length / 1024} KB)" : $"packets: {name} skipped (too large)");
+                return true;
+            }
+            else
+            {
+                _packetRetryAt = DateTime.UtcNow.AddMinutes(error == "full" ? 30 : 1);
+                Log.Write($"packets: {name} not sent ({error})");
+                return false;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _packetRetryAt = DateTime.UtcNow.AddMinutes(1);
+            Log.Write("packets: " + e.Message);
+            return false;
         }
     }
 
@@ -794,7 +962,7 @@ public sealed class Controller : IDisposable
     private string? RecordingDirectory()
     {
         RecordingNote = null;
-        if (!Settings.RecordPackets && !RecordEverythingNow) return null;
+        if (!Settings.RecordPackets && !RecordEverythingNow && !UploadingPackets) return null;
         var folder = EffectiveRecordingFolder;
         if (RecordingFolder.Check(folder) is null) return folder;
         Log.Write($"recording folder {folder}: not usable, using the default");
@@ -1005,19 +1173,26 @@ public sealed class Controller : IDisposable
                 if (e is MessageEvent { Message: PartyEndedMessage ended }) Log.Write($"party ended: reason {ended.Reason}");
                 if (e is MessageEvent { Message: StatsMessage or StatChangeMessage } statEvent && _reduction.Observe(statEvent.Message, Session.Matcher.SelfEntity ?? 0)) {
                     Log.Write($"cooldown reduction: {_reduction.Percent:0.0}% ({(statEvent.Message is StatsMessage ? "stat sheet" : "stat change")})");
-                    if (Settings.CooldownReductionAuto && _reduction.Percent is double seen && Math.Abs(Settings.CooldownReduction - seen) > 0.05) { Settings.CooldownReduction = Math.Round(seen, 1); SaveSettings(); }   // kept for the next start: the sheet only comes when I zone
+                    if (_reduction.Percent is double seen && Math.Abs(Settings.CooldownReduction - seen) > 0.05) { Settings.CooldownReduction = Math.Round(seen, 1); SaveSettings(); }   // kept for the next start: the sheet only comes when I zone
                 }
-                if (DevMode && Settings.ShowCooldownBoard && e is MessageEvent { Message: SkillCastMessage or SkillLevelsMessage } castEvent && _cooldowns.Observe(castEvent.Message, e.Time, CooldownReductionNow) && Settings.ShareCooldowns && castEvent.Message is SkillCastMessage cast && CooldownBoard.Find(cast.SkillId / 10000) is { } shared)
+                if (e is MessageEvent { Message: OtherCastMessage ownStart } && ownStart.Entity == (Session.Matcher.SelfEntity ?? 0)) _cooldowns.NoteLevel(ownStart.SkillId / 10000, ownStart.Level);   // the start of my own 소환 부활 tells its real level
+                if (Settings.ShowCooldownBoard && e is MessageEvent { Message: SkillCastMessage or SkillLevelsMessage } castEvent && _cooldowns.Observe(castEvent.Message, e.Time, CooldownReductionNow) && Settings.ShareCooldowns && castEvent.Message is SkillCastMessage cast && CooldownBoard.Find(cast.SkillId / 10000) is { } shared)
                 {
                     var relayCast = new RelayCast(shared.Group, _cooldowns.LevelOf(shared), CooldownReductionNow);
                     if (shared.Group == 1739) _pendingRelay = (relayCast, Environment.TickCount64);   // a charged skill: wait for a cut off
                     else _relay.SendCast(relayCast);
                 }
-                if (Sharing && e is MessageEvent { Message: OtherCastMessage or EffectAppliedMessage } sightEvent && OtherCasts.Of(sightEvent.Message, Session.Matcher.SelfEntity ?? 0) is { } sight) _sightings.Enqueue((sight.Entity, sight.Group, sight.Started, e.Time, false));
+                if (AimedWatching && e is MessageEvent { Message: OtherCastMessage or EffectAppliedMessage } aimedEvent && OtherCasts.Of(aimedEvent.Message, Session.Matcher.SelfEntity ?? 0) is { } aimedSight && Session.Matcher.Who(aimedSight.Entity) is not null)
+                    _aimedCooldowns.Observe(aimedSight.Entity, aimedSight.Group, e.Time, aimedSight.Started, aimedSight.Level);
+                if (Watching && e is MessageEvent { Message: OtherCastMessage or EffectAppliedMessage } sightEvent && OtherCasts.Of(sightEvent.Message, Session.Matcher.SelfEntity ?? 0) is { } sight) _sightings.Enqueue((sight.Entity, sight.Group, sight.Started, e.Time, false, sight.Level));
                 if (e is MessageEvent { Message: CastCanceledMessage } cancelEvent && OtherCasts.CanceledOf(cancelEvent.Message) is { } cut)
                 {
                     if (cut.Entity == (Session.Matcher.SelfEntity ?? 0)) { _cooldowns.Cancel(cut.Group, e.Time); if (_pendingRelay?.Cast.Group == cut.Group) _pendingRelay = null; }
-                    else if (Sharing) _sightings.Enqueue((cut.Entity, cut.Group, false, e.Time, true));
+                    else
+                    {
+                        if (AimedWatching) _aimedCooldowns.Cancel(cut.Entity, cut.Group, e.Time);
+                        if (Watching) _sightings.Enqueue((cut.Entity, cut.Group, false, e.Time, true, 0));
+                    }
                 }
                 if (e is MessageEvent { Message: MarkMessage or PartyEndedMessage or PartyFormedMessage } && _marks.Observe(((MessageEvent)e).Message)) _marksChanged = true;
                 if (_marks.PartyState(Session.Party.Size > 0, Session.Party.SelfLeft)) _marksChanged = true;
@@ -1412,25 +1587,43 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
+    public void SetAimedSkillShown(uint group, bool shown)
+    {
+        Settings.AimedHiddenSkills.Remove(group);
+        if (!shown) Settings.AimedHiddenSkills.Add(group);
+        SaveSettings();
+    }
+
     public void SetCooldownReduction(double percent)
     {
         Settings.CooldownReduction = Math.Clamp(Math.Round(percent, 1), 0, 90);
         SaveSettings();
     }
 
-    public void SetCooldownBoard(bool enabled, bool alwaysThrough, bool auto)
+    public void SetCooldownBoard(bool enabled, bool alwaysThrough)
     {
-        (Settings.ShowCooldownBoard, Settings.CooldownBoardAlwaysThrough, Settings.CooldownReductionAuto) = (enabled, alwaysThrough, auto);
+        (Settings.ShowCooldownBoard, Settings.CooldownBoardAlwaysThrough) = (enabled, alwaysThrough);
         Native.SetClickThrough(_cooldownBoard, CooldownThrough);
         ApplyPanelOpacity();
         SaveSettings();
         UpdateCooldownBoard();
     }
 
-    /// <summary>The window of my skill cooldowns: shown while the setting is on, redrawn at every pump (the seconds run down).</summary>
+    public void SetAimedCooldownBoard(bool enabled)
+    {
+        Settings.ShowAimedCooldownBoard = enabled;
+        if (!enabled) _aimedCooldowns.Clear();
+        ApplyPanelOpacity();
+        SaveSettings();
+        UpdateCooldownBoard();
+    }
+
+    /// <summary>The one cooldown window, split in two: the party members on the left (same-party casts, counted with each one's reduction) and the player I aim at on the right (his casts seen in the game, a fixed 25% reduction, the default levels; the level of a 소환 부활 comes with its start). Redrawn at every pump (the seconds run down).</summary>
     private void UpdateCooldownBoard()
     {
-        if (!DevMode || !Settings.ShowCooldownBoard || !ShowOverlays) { if (_cooldownBoard.IsVisible) _cooldownBoard.Hide(); return; }
+        bool party = Settings.ShowCooldownBoard, aimedSide = AimedWatching;
+        if ((!party && !aimedSide) || !ShowOverlays) { if (_cooldownBoard.IsVisible) _cooldownBoard.Hide(); return; }
+        _cooldownBoard.SetSides(party, aimedSide);
         if (!_cooldownBoard.IsVisible)
         {
             var area = SystemParameters.WorkArea;
@@ -1440,29 +1633,56 @@ public sealed class Controller : IDisposable
             Native.SetClickThrough(_cooldownBoard, CooldownThrough);
         }
         _cooldownBoard.TextSize = Settings.CooldownBoardFontSize;
-        _cooldownBoard.Subtitle = $"재시전 감소 {CooldownReductionNow:0.0}%" + (Settings.CooldownReductionAuto ? (_reduction.Percent is not null ? " (자동)" : " (저장값)") : " (입력)") + (Settings.ShareCooldowns && _relay.Connected ? " · 파티 공유 중" : "");
         var now = DateTimeOffset.Now;
-        // only the party members' skills: my own are in the game (they are still followed, to send them)
-        var list = Sharing ? _remoteCooldowns.Snapshot(now, Session.Party.Members, Settings.CooldownHiddenSkills) : new List<(string Name, double Left, double Total)>();
-        _cooldownBoard.Display(list);
+        if (party)
+        {
+            _cooldownBoard.Subtitle = RecognitionText();
+            // only the party members' skills: my own are in the game (they are still followed, to send them)
+            var list = Watching ? _remoteCooldowns.Snapshot(now, Session.Party.Members, Settings.CooldownHiddenSkills.Concat(CooldownBoard.AimedOnly).ToList()) : new List<(string Name, double Left, double Total)>();
+            _cooldownBoard.Display(list);
+        }
+        if (aimedSide)
+        {
+            _aimedCooldowns.Forget(now.AddMinutes(-5));
+            uint aimed = _targets.Aimed;
+            string? name = aimed != 0 ? Session.Matcher.Who(aimed)?.Name : null;
+            _cooldownBoard.AimedSubtitle = name is null ? "조준한 플레이어 없음" : name + " (재시전 감소 25%로 계산)";
+            _cooldownBoard.DisplayAimed(name is null ? [] : _aimedCooldowns.Snapshot(now, new Dictionary<ulong, string> { [aimed] = name }, Settings.AimedHiddenSkills, plain: true));
+        }
     }
 
     /// <summary>Keeps the relay connection for the time I am in a party and sharing: connects with my character id and the ids of the others, takes what came in.</summary>
     private void SyncRelay()
     {
         if (_pendingRelay is { } pending && Environment.TickCount64 - pending.At >= PendingMs) { _pendingRelay = null; _relay.SendCast(pending.Cast); }
-        if (Sharing && Session.Party.Size >= 2) ObserveOthers();
+        if (Watching && Session.Party.Size >= 2) ObserveOthers();
+        if (Watching && Session.Party.Size >= 2) RefreshRecasts();
+        while (_recastIn.TryDequeue(out var read))
+        {
+            _recastBusy.Remove(read.Member);
+            if (read.Percent is double value) { _remoteCooldowns.SetReduction(read.Member, value); _recastFailed.Remove(read.Member); }
+            else _recastFailed.Add(read.Member);
+        }
         while (_relayIn.TryDequeue(out var received))
             if (ulong.TryParse(received.From, out ulong member) && Session.Party.Members.ContainsKey(member)) _remoteCooldowns.Observe(member, received.Cast, DateTimeOffset.Now);
         if (Environment.TickCount64 - _relaySyncedAt < 500) return;
         _relaySyncedAt = Environment.TickCount64;
-        ulong? self = Sharing && Settings.ShowCooldownBoard && Session.Party.Size >= 2 ? Session.Party.SelfId(Session.Matcher.SelfName) : null;
+        ulong? self = Sharing && Settings.ShowCooldownBoard && Session.Party.Size >= 2 ? Session.Party.SelfId(Session.Matcher.SelfName) ?? (Session.Matcher.SelfEntity is uint me && Session.Matcher.CharacterIdOf(me) is var mine and not 0 ? mine : null) : null;
         if (self is null)
         {
-            if (_relay.Running) { _relay.Stop(); _remoteCooldowns.Clear(); Log.Write("relay: stopped"); }
+            if (_relay.Running) { _relay.Stop(); ClearRemote(); Log.Write("relay: stopped"); }
             return;
         }
         _relay.Start(self.Value.ToString(), Session.Party.Members.Keys.Where(id => id != 0 && id != self.Value).Select(id => id.ToString()), Settings.DevToken);
+    }
+
+    private int _sightingLogs; private long _sightingLogWindow;
+    /// <summary>What happens to the casts seen of others, at most 30 lines a minute (to find out why a cast does not show).</summary>
+    private void NoteSighting(string text)
+    {
+        long now = Environment.TickCount64;
+        if (now - _sightingLogWindow > 60_000) { _sightingLogWindow = now; _sightingLogs = 0; }
+        if (++_sightingLogs <= 30) Log.Write("sighting: " + text);
     }
 
     /// <summary>Casts of party members seen in the game (they may not use the app): the entity is named by the identity message and the name found in my party.</summary>
@@ -1471,11 +1691,17 @@ public sealed class Controller : IDisposable
         while (_sightings.TryDequeue(out var sight))
         {
             string? name = Session.Matcher.Who(sight.Entity)?.Name;
-            if (string.IsNullOrEmpty(name) || name == Session.Matcher.SelfName) continue;
-            var member = Session.Party.Members.Where(m => m.Key != 0 && m.Value == name).Select(m => (ulong?)m.Key).FirstOrDefault();
-            if (member is not ulong id) continue;
+            if (string.IsNullOrEmpty(name) || name == Session.Matcher.SelfName) { NoteSighting($"skipped, entity {sight.Entity} has no name yet (group {sight.Group})"); continue; }
+            // by the character id of his identity (works while the party is known only by ids), else by the name
+            ulong characterId = Session.Matcher.CharacterIdOf(sight.Entity);
+            var member = characterId != 0 && Session.Party.Members.ContainsKey(characterId) ? characterId : Session.Party.Members.Where(m => m.Key != 0 && m.Value == name).Select(m => (ulong?)m.Key).FirstOrDefault();
+            if (member is not ulong id) { NoteSighting($"skipped, {name} (group {sight.Group}) is not in my party list [{string.Join(",", Session.Party.Members.Values)}]"); continue; }
+            NoteSighting($"{name} group {sight.Group}{(sight.Canceled ? " cut off" : sight.Started ? " started" : " effect")}");
             if (sight.Canceled) _remoteCooldowns.Cancel(id, sight.Group, sight.Time);
-            else _remoteCooldowns.Observe(id, sight.Group, sight.Time, sight.Started);
+            else
+            {
+                _remoteCooldowns.Observe(id, sight.Group, sight.Time, sight.Started, sight.Level);
+            }
         }
     }
 
@@ -1487,6 +1713,7 @@ public sealed class Controller : IDisposable
         {
             var answer = MessageBox.Show(
                 "같은 파티에서 이 앱을 쓰는 사람끼리 스킬 쿨타임을 서로 보여 줍니다.\n\n" +
+                "파티원이 맵 밖이나 먼 곳에 있어도 쿨타임이 공유됩니다.\n\n" +
                 "켜면, 파티에 있는 동안 내가 스킬을 쓸 때마다 (스킬 종류, 그때의 스킬 레벨과 재시전 감소율)과 내 캐릭터 번호, 같은 파티원들의 캐릭터 번호를 서버로 보냅니다.\n" +
                 "서버는 이 내용을 저장하지 않고 같은 파티원에게 전달만 하며, 접속 주소도 기록하지 않습니다. 캐릭터 이름은 보내지 않습니다.\n" +
                 "파티가 없을 때는 서버에 연결하지 않습니다. 언제든 끌 수 있습니다.\n\n" +
@@ -1495,7 +1722,7 @@ public sealed class Controller : IDisposable
             if (answer != MessageBoxResult.Yes) return false;
         }
         Settings.ShareCooldowns = enabled;
-        if (!enabled) { _relay.Stop(); _remoteCooldowns.Clear(); }
+        if (!enabled) { _relay.Stop(); ClearRemote(); }
         SaveSettings();
         return enabled;
     }

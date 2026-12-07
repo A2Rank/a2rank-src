@@ -147,6 +147,8 @@ if (args.Length >= 2 && args[0] == "--bench")
     return 0;
 }
 if (args.Length >= 2 && args[0] == "--debuff-replay") { DebuffReplay.Run(args[1], Console.Out); return 0; }
+if (args.Length >= 2 && args[0] == "--aimed-trace") { AimedTrace.Run(args[1], Console.Out); return 0; }
+if (args.Length >= 2 && args[0] == "--sightings") { Sightings.Run(args[1], args.Contains("--list"), Console.Out); return 0; }
 if (args.Length >= 2 && args[0] == "--effect-log") { EffectLog.Run(args[1], Console.Out); return 0; }
 if (args.Length >= 2 && args[0] == "--effects")
 {

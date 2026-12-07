@@ -744,28 +744,43 @@
                         </StackPanel>
                     </Border>
 
-                    <Border x:Name="CooldownCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                    <Border x:Name="CooldownCard" Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="파티 쿨타임" Style="{StaticResource Section}" />
                             <CheckBox x:Name="ShowCooldownBoard" Content="같은 파티원이 쓴 스킬의 남은 쿨타임을 작은 창에 보여 주기 (내 스킬은 게임에서 봅니다)" Click="OnCooldownBoardChanged" />
                             <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="서버는 스킬을 쓴 때만 알려 주고 쿨타임 길이는 알려 주지 않아서, 스킬마다 정해 둔 기본 시간(소환 부활과 구원은 스킬 레벨에 따라 줄어듦)에서 아래 재시전 시간 감소를 뺀 시간으로 셉니다. 앱을 켠 뒤에 쓴 스킬만 보이고, 창은 끌어서 옮깁니다." />
                             <TextBlock Text="보여 줄 스킬" Margin="24,10,0,2" />
                             <StackPanel x:Name="CooldownSkillList" Margin="24,0,0,0" />
-                            <CheckBox x:Name="CooldownReductionAuto" Content="재시전 감소를 내 능력치에서 자동으로 읽기 (지역에 들어올 때 갱신, 창 제목 아래에 값이 나옴)" Click="OnCooldownBoardChanged" Margin="24,8,0,0" />
                             <DockPanel Margin="24,8,0,0">
                                 <TextBlock Text="직접 입력" Width="70" VerticalAlignment="Center" />
                                 <TextBlock x:Name="CooldownReductionText" DockPanel.Dock="Right" Width="50" TextAlignment="Right" VerticalAlignment="Center" />
                                 <Slider x:Name="CooldownReductionSlider" Minimum="0" Maximum="60" TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnCooldownReduction" />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" Text="자동으로 읽기를 끄거나 값을 못 읽었을 때 쓰는 값입니다. 게임 능력치 창의 재시전 시간(예: -24.7%)에서 마이너스를 뗀 수를 넣습니다." />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,2,0,0" Text="재시전 감소는 내 능력치에서 자동으로 읽습니다(지역에 들어올 때 갱신, 창 제목 아래에 값이 나옴). 이 값은 아직 읽지 못했을 때만 쓰이고, 읽으면 그 값으로 바뀝니다." />
                             <DockPanel Margin="24,8,0,0">
                                 <TextBlock Text="글자 크기" Width="70" VerticalAlignment="Center" />
                                 <TextBlock x:Name="CooldownBoardFontText" DockPanel.Dock="Right" Width="50" TextAlignment="Right" VerticalAlignment="Center" />
                                 <Slider x:Name="CooldownBoardFontSlider" Minimum="8" Maximum="24" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnCooldownBoardFontSize" />
                             </DockPanel>
-                            <CheckBox x:Name="ShareCooldowns" Content="같은 파티에서 이 앱을 쓰는 사람과 스킬 쿨타임 공유하기" Click="OnShareCooldownsChanged" Margin="24,12,0,0" />
-                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="48,2,0,0" Text="파티에 있는 동안 내가 쓴 스킬(종류, 그때의 레벨·재시전 감소율)이 서버를 거쳐 같은 파티원의 앱에 전달되고, 파티원이 쓴 스킬이 이 창에 &quot;스킬 이름 (이름 앞 두 글자)&quot;로 나옵니다. 서버는 저장하지 않습니다. 기본은 꺼짐이고, 켤 때 한 번 안내를 보여 줍니다." />
+                            <CheckBox x:Name="ShareCooldowns" Content="같은 파티에서 이 앱을 쓰는 사람과 스킬 쿨타임 공유하기 (맵 밖에 있어도 공유됩니다)" Click="OnShareCooldownsChanged" Margin="24,12,0,0" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Margin="48,2,0,0" Text="파티에 있는 동안 내가 쓴 스킬(종류, 그때의 레벨·재시전 감소율)이 서버를 거쳐 같은 파티원의 앱에 전달되고(다른 지역이나 맵 밖, 시야 밖에 있어도 전달됩니다), 파티원이 쓴 스킬이 이 창에 &quot;스킬 이름 (이름 앞 두 글자)&quot;로 나옵니다. 서버는 저장하지 않습니다. 기본은 꺼짐이고, 켤 때 한 번 안내를 보여 줍니다." />
                             <CheckBox x:Name="CooldownBoardAlwaysThrough" Content="'메인창만 마우스 통과'를 켜 놓아도 이 창은 마우스가 통과하게 하기" Click="OnCooldownBoardChanged" Margin="24,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="AimedCooldownCard" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="조준한 상대 쿨타임" Style="{StaticResource Section}" />
+                            <CheckBox x:Name="ShowAimedCooldownBoard" Content="조준한 상대가 쓴 스킬의 쿨타임을 작은 창에 보여 주기 (공식 정보실은 읽지 않고 재시전 감소 25%로 계산)" Click="OnAimedCooldownBoardChanged" />
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="파티 쿨타임과 같은 창에 나오고, 켜면 창이 좌우로 나뉘어 파티는 왼쪽, 조준한 상대는 오른쪽에 보입니다. 상대의 스킬 레벨은 알 수 없어서 기본 레벨(20)로 셉니다. 창 위치, 글자 크기, 마우스 통과는 파티 쿨타임과 같은 값을 공유합니다(어느 쪽에서 바꿔도 같이 바뀝니다)." />
+                            <TextBlock Text="보여 줄 스킬" Margin="24,10,0,2" />
+                            <StackPanel x:Name="AimedSkillList" Margin="24,0,0,0" />
+                            <DockPanel Margin="24,8,0,0">
+                                <TextBlock Text="글자 크기" Width="70" VerticalAlignment="Center" />
+                                <TextBlock x:Name="AimedFontText" DockPanel.Dock="Right" Width="50" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="AimedFontSlider" Minimum="8" Maximum="24" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnAimedFontSize" />
+                            </DockPanel>
+                            <CheckBox x:Name="AimedAlwaysThrough" Content="'메인창만 마우스 통과'를 켜 놓아도 이 창은 마우스가 통과하게 하기" Click="OnAimedThroughChanged" Margin="24,8,0,0" />
                         </StackPanel>
                     </Border>
 
@@ -916,6 +931,14 @@
                             <StackPanel x:Name="DevCodeRow" Orientation="Horizontal">
                                 <PasswordBox x:Name="DevCodeBox" Width="200" />
                                 <Button x:Name="DevCodeButton" Content="확인" Click="OnDevCode" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <StackPanel x:Name="DevOptions" Visibility="Collapsed">
+                                <CheckBox x:Name="DevEnabledBox" Content="개발자 모드 사용" Click="OnDevOptionsChanged" />
+                                <CheckBox x:Name="DevUploadBox" Content="녹화한 패킷을 10분마다 개발자 서버로 올리기 (패킷에는 근처 플레이어의 이름이 들어 있습니다)" Click="OnDevOptionsChanged" Margin="24,6,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="24,8,0,0">
+                                    <Button x:Name="SendPacketsButton" Content="지금 패킷 보내기" Click="OnSendPacketsNow" />
+                                    <TextBlock x:Name="SendPacketsNote" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
                             </StackPanel>
                             <TextBlock x:Name="DevCodeNote" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,6,0,0" />
                         </StackPanel>

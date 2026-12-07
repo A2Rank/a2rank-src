@@ -14,8 +14,13 @@ Protocol (TLS, one JSON object per line, UTF-8, at most MAX_LINE bytes):
 
 Developer mode (the feature is not for everybody yet): the server holds secret codes (DEV_CODES_FILE, one per line) and a secret (DEV_SECRET_FILE); the token of a code is HMAC-SHA256(secret, code).
   client -> {"hello":1,"unlock":1,"key":"<app key>","code":"<code>"}   server -> {"ok":1,"token":"<token>"} or {"err":"code"|"slow"} and the connection is closed
-  The hello must carry "dev":"<token>" of a code that is still in the file (REQUIRE_DEV=0 turns this off); removing a code from the file ends the tokens of it. The app keeps the token, never the code.
+  The hello must carry "dev":"<token>" of a code that is still in the file (REQUIRE_DEV=0 turns this off for the sharing; the packets always need it); removing a code from the file ends the tokens of it. The app keeps the token, never the code.
   Wrong codes are counted per address (FAIL_MAX in FAIL_WINDOW seconds, then "slow").
+
+Packets of developers (a recording cut every 10 minutes, gzip), same connection rules:
+  client -> {"hello":1,"key":..,"app":..,"me":"<id of the developer>","dev":"<token>","packets":1,"name":"<file name>","size":<bytes>} then exactly <size> raw bytes
+  server -> {"ok":1} or {"err":"packet"|"full"}; the file is kept in PACKET_DIR/<me>/<name>. Room: PACKET_MAX per file, PACKET_QUOTA per developer and PACKET_TOTAL in all (the oldest files go first),
+  and nothing is taken while the disk has less than PACKET_FREE_MIN free.
 
 Limits (see the environment): MAX_PARTY, MAX_PER_IP connections per address, MAX_CONN in all, RATE messages per second per connection (a burst of BURST).
 Needs: CERT (pem), KEY (pem of the cert), KEY_FILE (keys, one per line, optional "name:key") as the upload server has them. MIN_APP: refuse older apps.
@@ -40,6 +45,12 @@ BURST = float(os.environ.get("BURST", "20"))
 DEV_SECRET_FILE = os.environ.get("DEV_SECRET_FILE", "/opt/aion2-relay/dev.secret")
 DEV_CODES_FILE = os.environ.get("DEV_CODES_FILE", "/opt/aion2-relay/dev.codes")
 REQUIRE_DEV = os.environ.get("REQUIRE_DEV", "1") != "0"
+PACKET_DIR = os.environ.get("PACKET_DIR", "/var/lib/aion2-packets")
+PACKET_MAX = int(os.environ.get("PACKET_MAX", str(24 * 1024 * 1024)))
+PACKET_QUOTA = int(os.environ.get("PACKET_QUOTA", str(1024 ** 3)))
+PACKET_TOTAL = int(os.environ.get("PACKET_TOTAL", str(4 * 1024 ** 3)))
+PACKET_FREE_MIN = int(os.environ.get("PACKET_FREE_MIN", str(10 * 1024 ** 3)))
+NAME_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,79}$")
 FAIL_MAX = int(os.environ.get("FAIL_MAX", "5"))
 FAIL_WINDOW = float(os.environ.get("FAIL_WINDOW", "600"))
 fails = {}                       # address -> [count, start of the window]
@@ -111,6 +122,65 @@ def note_fail(ip):
             del fails[k]
 
 
+def store_packets(me, name, data):
+    """Writes one file and makes room: the oldest files of the developer, then the oldest of all, until the limits hold. Returns an error text or None."""
+    try:
+        os.makedirs(PACKET_DIR, exist_ok=True)
+        st = os.statvfs(PACKET_DIR)
+        if st.f_bavail * st.f_frsize - len(data) < PACKET_FREE_MIN:
+            return "full"
+        folder = os.path.join(PACKET_DIR, me)
+        os.makedirs(folder, exist_ok=True)
+
+        def files(root):
+            out = []
+            for d, _, names in os.walk(root):
+                for n in names:
+                    p = os.path.join(d, n)
+                    try:
+                        s = os.stat(p)
+                        out.append((s.st_mtime, s.st_size, p))
+                    except OSError:
+                        pass
+            return sorted(out)
+
+        def trim(root, limit):
+            items = files(root)
+            total = sum(i[1] for i in items)
+            for _, size, p in items:
+                if total + len(data) <= limit:
+                    break
+                try:
+                    os.remove(p)
+                    total -= size
+                except OSError:
+                    pass
+            return total + len(data) <= limit
+
+        if len(data) > PACKET_QUOTA or not trim(folder, PACKET_QUOTA) or not trim(PACKET_DIR, PACKET_TOTAL):
+            return "full"
+        path = os.path.join(folder, name)
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+        return None
+    except OSError as e:
+        sys.stderr.write("cannot store packets: %r\n" % (e,))
+        return "full"
+
+
+async def receive_packets(reader, writer, hello):
+    name, size = str(hello.get("name", "")), hello.get("size")
+    if not NAME_RE.match(name) or not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= PACKET_MAX:
+        await send(writer, {"err": "packet"})
+        return
+    data = await asyncio.wait_for(reader.readexactly(size), 180)
+    err = await asyncio.get_running_loop().run_in_executor(None, store_packets, hello["me"], name, data)
+    await send(writer, {"err": err} if err else {"ok": 1})
+    if not err:
+        sys.stderr.write("packets: %s %d bytes\n" % (hello["me"], size))
+
+
 async def send(writer, obj):
     writer.write((json.dumps(obj, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8"))
     await writer.drain()
@@ -151,7 +221,7 @@ async def handle(reader, writer):
                     return
                 note_fail(ip)
                 err = "code"
-        elif REQUIRE_DEV and not any(hmac.compare_digest(t, str(hello.get("dev", ""))) for t in dev_tokens()):
+        elif (REQUIRE_DEV or hello.get("packets") == 1) and not any(hmac.compare_digest(t, str(hello.get("dev", ""))) for t in dev_tokens()):   # (the packets of developers need the token even when the sharing is open to everybody)
             err = "dev"
         elif MIN_APP and (version(str(hello.get("app", ""))) or ()) < version(MIN_APP):
             err = "update"
@@ -160,6 +230,9 @@ async def handle(reader, writer):
         if err:
             stats["refused"] += 1
             await send(writer, {"err": err})
+            return
+        if hello.get("packets") == 1:
+            await receive_packets(reader, writer, hello)
             return
         me = hello["me"]
         entry = [writer, set()]

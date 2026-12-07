@@ -76,6 +76,29 @@ internal static class NcClient
         }
     }
 
+    private static readonly Dictionary<(int Server, string Name), string> CharacterIds = [];
+
+    /// <summary>
+    /// The 재시전 시간 감소 of a player (percent) from the official page: the god stat 환상 and the worn 기타 title (one small request; the character number is searched once and kept in memory) plus the 5% of the 데바니온 board.
+    /// Null when the character was not found or the site did not answer.
+    /// </summary>
+    public static async Task<double?> RecastAsync(string name, int server, CancellationToken cancel)
+    {
+        try
+        {
+            string? id;
+            lock (CharacterIds) CharacterIds.TryGetValue((server, name), out id);
+            if (id is null)
+            {
+                id = NcCharacter.FindCharacterId(await Get(NcCharacter.SearchApiUrl(name, server), cancel), name, server);
+                if (id is null) return null;
+                lock (CharacterIds) CharacterIds[(server, name)] = id;
+            }
+            return NcCharacterData.RecastOfInfo(await Get(NcCharacterData.InfoUrl(server, id), cancel)) + NcCharacterData.BoardRecast;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !cancel.IsCancellationRequested) { return null; }
+    }
+
     /// <summary>The stones and the engraving of every piece that can have them; <paramref name="progress"/> gets the state after each piece.</summary>
     public static async Task<NcLoaded> LoadDetailsAsync(NcLoaded basic, Action<NcLoaded> progress, CancellationToken cancel)
     {

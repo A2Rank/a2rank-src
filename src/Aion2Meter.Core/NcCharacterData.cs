@@ -26,7 +26,7 @@ public sealed record NcItem(NcSlot Slot, IReadOnlyList<NcStat> MainStats, IReadO
 /// The character data of the official character search (aion2.plaync.com/api/character/...): reading its answers and adding stats up.
 /// The shapes are those of 2026-10-23; anything missing or different gives an empty value, never an exception.
 /// </summary>
-public static class NcCharacterData
+public static partial class NcCharacterData
 {
     public static string InfoUrl(int server, string characterId) => $"{NcCharacter.Site}/api/character/info?lang=ko&characterId={characterId}&serverId={server}";
     public static string EquipmentUrl(int server, string characterId) => $"{NcCharacter.Site}/api/character/equipment?lang=ko&characterId={characterId}&serverId={server}";
@@ -62,6 +62,40 @@ public static class NcCharacterData
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { }
         return list;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"재시전 시간(?: 감소)? ([+-]?)(\d+(?:\.\d+)?)%")]
+    private static partial System.Text.RegularExpressions.Regex Recast();
+
+    /// <summary>The 재시전 시간 감소 (percent, positive) in a text such as "재시전 시간 -14.7%" or "재시전 시간 감소 +5%"; 0 when it has none.</summary>
+    public static double RecastIn(string text)
+    {
+        var m = Recast().Match(text);
+        return m.Success ? double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+    }
+
+    /// <summary>The 재시전 시간 감소 of a 데바니온 board, taken as always there (the user, 2026-12-07: every character has the 5% of the 네자칸 board).</summary>
+    public const double BoardRecast = 5;
+
+    /// <summary>
+    /// What the info answer gives of 재시전 시간 감소: the god stat 환상 ("재시전 시간 -14.7%") and the worn titles ("재시전 시간 감소 +5%": the title of the 기타 line); with <see cref="BoardRecast"/>
+    /// the three together were the 24.7% the game showed for one character (2026-12-07).
+    /// </summary>
+    public static double RecastOfInfo(string json)
+    {
+        double total = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            foreach (var e in root.GetProperty("stat").GetProperty("statList").EnumerateArray())
+                if (Str(e, "type") == "Illusion") foreach (var line in Array(e, "statSecondList")) total += RecastIn(line.GetString() ?? "");
+            if (root.TryGetProperty("title", out var title) && title.TryGetProperty("titleList", out var titles))
+                foreach (var t in titles.EnumerateArray())
+                    foreach (var line in Array(t, "equipStatList")) total += RecastIn(Str(line, "desc"));
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { }
+        return total;
     }
 
     /// <summary>The six main stats come first (위력, 민첩, 정확, 의지, 지식, 체력 in the order of the site's page); the god stats are the ones named with a god in brackets.</summary>

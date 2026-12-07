@@ -82,6 +82,10 @@ public sealed class AppSettings
     /// <summary>A small window with the cooldowns of my own skills (the base time of each, shortened by <see cref="CooldownReduction"/>).</summary>
     public bool ShowCooldownBoard { get; set; }
     public double CooldownBoardFontSize { get; set; } = 11.5;
+    /// <summary>A second window with the cooldowns of the player I aim at (seen casts, counted with a fixed 25% reduction: nothing is asked of the official page).</summary>
+    public bool ShowAimedCooldownBoard { get; set; }
+    /// <summary>The groups of the skills the user does not want on the window of the aimed player (its own list: the party window has another).</summary>
+    public List<uint> AimedHiddenSkills { get; set; } = [];
     public bool CooldownBoardAlwaysThrough { get; set; }
     public double? CooldownBoardLeft { get; set; }
     public double? CooldownBoardTop { get; set; }
@@ -92,9 +96,11 @@ public sealed class AppSettings
     public bool ShareCooldowns { get; set; }
     /// <summary>What the relay server gave when the developer code was right (never the code itself): the party cooldown feature is hidden and off without it.</summary>
     public string DevToken { get; set; } = "";
+    /// <summary>The user switched the developer mode off (the token stays, so it can be switched on again without the code).</summary>
+    public bool DevDisabled { get; set; }
+    /// <summary>In developer mode: the packet recordings (cut every 10 minutes) go to the developer server.</summary>
+    public bool UploadPackets { get; set; } = true;
     public double CooldownReduction { get; set; }
-    /// <summary>Read the reduction from my stat sheet (sent when I enter a zone) instead of the typed value.</summary>
-    public bool CooldownReductionAuto { get; set; } = true;
     /// <summary>A short tone (and a note on the main window) when someone with a party mark on him comes into my view.</summary>
     public bool MarkAlert { get; set; }
     public int MarkAlertVolume { get; set; } = 60;
