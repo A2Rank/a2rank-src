@@ -153,8 +153,14 @@ public sealed class CaptureService : IDisposable
         _recordingPath = null;
     }
 
-    private void OnPacket(object sender, PacketCapture e) =>
+    /// <summary>Live frames are dropped at once (no parsing, no recording) while true; the adapters stay open, so what was learned (who I am, the party) is kept and watching goes on the moment this is cleared. Frames played through <see cref="Handle"/> are not affected.</summary>
+    public volatile bool Paused;
+
+    private void OnPacket(object sender, PacketCapture e)
+    {
+        if (Paused) return;
         Handle(e.Data, (int)e.Device.LinkType, new DateTimeOffset(e.Header.Timeval.Date, TimeSpan.Zero));
+    }
 
     /// <summary>One captured frame: counted, recorded when a fight is on, turned into events. Also for tests and tools that play a recording through the same path.</summary>
     /// <param name="now">What "now" is for the closing of a fight's file (milliseconds, <see cref="Environment.TickCount64"/> by default).</param>

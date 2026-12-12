@@ -12,9 +12,13 @@ internal static class BossSound
 {
     private static SoundPlayer? _player;   // kept until the next play: a SoundPlayer that is collected stops playing
 
+    /// <summary>True while alerts must stay silent (the meter windows are hidden and the user asked for that): set by the controller.</summary>
+    public static Func<bool>? Muted;
+
     /// <summary>Plays the sound with this index (<see cref="AlertTone.ToneNames"/>); a sound problem never stops the app.</summary>
     public static void PlayTone(int tone, int volume)
     {
+        if (Muted?.Invoke() == true) return;
         if (tone >= AlertTone.CustomBase)
         {
             if (PlayCustom(tone - AlertTone.CustomBase, volume)) return;

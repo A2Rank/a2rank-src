@@ -42,6 +42,8 @@ public partial class SettingsWindow : Window
         DockKillList.IsChecked = s.KillListDocked;
         AlwaysOnTop.IsChecked = s.AlwaysOnTop;
         OnlyWithGame.IsChecked = s.OnlyWithGame;
+        MuteWhenInactive.IsChecked = s.MuteWhenInactive;
+        PauseWhenHidden.IsChecked = s.PauseWhenHidden;
         SnapToEdges.IsChecked = s.SnapToEdges;
         PassthroughMainOnly.IsChecked = s.PassthroughMainOnly;
         ShowNextEvent.IsChecked = s.ShowNextEvent;
@@ -1143,6 +1145,8 @@ public partial class SettingsWindow : Window
         s.ShowKillList = ShowKillList.IsChecked == true;
         s.AlwaysOnTop = AlwaysOnTop.IsChecked == true;
         s.OnlyWithGame = OnlyWithGame.IsChecked == true;
+        s.MuteWhenInactive = MuteWhenInactive.IsChecked == true;
+        s.PauseWhenHidden = PauseWhenHidden.IsChecked == true;
         s.SnapToEdges = SnapToEdges.IsChecked == true;
         s.PassthroughMainOnly = PassthroughMainOnly.IsChecked == true;
         s.LightMode = FullMode.IsChecked != true;

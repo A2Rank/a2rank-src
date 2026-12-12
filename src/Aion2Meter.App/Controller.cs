@@ -293,6 +293,7 @@ public sealed class Controller : IDisposable
         ApplyPanelOpacity();
         HookCharacterInfoPlace();
         BossSound.CustomFile = id => Settings.CustomSounds.FirstOrDefault(x => x.Id == id) is { } sound ? Path.Combine(SoundsFolder, sound.File) : null;
+        BossSound.Muted = () => Settings.MuteWhenInactive && !ShowOverlays;
         _overlay.Show();
         ApplyTopmost();
         ApplyPerformance();
@@ -379,6 +380,7 @@ public sealed class Controller : IDisposable
     {
         if (CaptureProblem is not null) return CaptureProblem;
         if (!Session.Measuring) return "측정 중지";
+        if (_capture.Paused) return "패킷 감시 일시정지 (미터 창 숨김)";
         string text = Session.LastMessage is { } last && now - last < TimeSpan.FromSeconds(30)
             ? "측정 중 · 게임 신호 수신"
             : "측정 중 · 게임 신호 대기";
@@ -441,21 +443,24 @@ public sealed class Controller : IDisposable
     /// <summary>Called twice a second and when the setting changes: with "게임 창이 맨 앞일 때만 표시" the windows hide whenever the game is not in front (also when it is not running); only the game or one of this app's own windows keeps them shown. The tray icon still opens the settings.</summary>
     private void CheckGameFocus()
     {
-        bool hide = false;
-        if (Settings.OnlyWithGame)
-        {
-            long now = Environment.TickCount64;
-            if (now - _gamePidsAt > 2000)
-            {
-                _gamePidsAt = now;
-                _gamePids = [.. System.Diagnostics.Process.GetProcessesByName("Aion2").Select(p => (uint)p.Id)];
-            }
-            uint front = Native.ForegroundProcess();
-            hide = front != 0 && !_gamePids.Contains(front) && front != (uint)Environment.ProcessId;
-        }
+        bool hide = Settings.OnlyWithGame && OtherProgramInFront();
+        _capture.Paused = Settings.PauseWhenHidden && (!_overlayVisible || hide);
         if (hide == _focusHidden) return;
         _focusHidden = hide;
         ApplyOverlayVisibility();
+    }
+
+    /// <summary>Another program (not the game, not this app) is in front now.</summary>
+    private bool OtherProgramInFront()
+    {
+        long now = Environment.TickCount64;
+        if (now - _gamePidsAt > 2000)
+        {
+            _gamePidsAt = now;
+            _gamePids = [.. System.Diagnostics.Process.GetProcessesByName("Aion2").Select(p => (uint)p.Id)];
+        }
+        uint front = Native.ForegroundProcess();
+        return front != 0 && !_gamePids.Contains(front) && front != (uint)Environment.ProcessId;
     }
 
     private void ApplyOverlayVisibility()

@@ -45,6 +45,7 @@ internal static class MarkVoice
     /// <summary>Says the numbers (1..10, 10 being 영번) one after the other.</summary>
     public static bool Play(IReadOnlyList<int> numbers, int volume)
     {
+        if (BossSound.Muted?.Invoke() == true) return true;   // silent: true so that no tone is played instead
         try
         {
             var clips = numbers.Select(Load).ToList();

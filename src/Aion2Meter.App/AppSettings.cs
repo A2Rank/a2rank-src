@@ -142,6 +142,12 @@ public sealed class AppSettings
     public bool SnapToEdges { get; set; }
     /// <summary>The meter windows show only while the game window (or one of the app's own) is the one in front; they hide while another program is.</summary>
     public bool OnlyWithGame { get; set; }
+
+    /// <summary>No alert sounds while the meter windows are hidden (hotkey, or "only with the game" and another program in front).</summary>
+    public bool MuteWhenInactive { get; set; }
+
+    /// <summary>No packet watching while the meter windows are hidden (less load); what the game sends meanwhile is not counted.</summary>
+    public bool PauseWhenHidden { get; set; }
     /// <summary>Light mode (the default; off = "성능 모드" in the settings): the app yields to the game (lower priority), redraws its windows less often, lists at most 5 in the live fight window (packet recording is its own setting). Off: as it was.</summary>
     public bool LightMode { get; set; } = true;
     /// <summary>The main window also shows how many points are left to a goal rank, in ALL and/or in my class (each on its own; both off: the main window is as it was).</summary>
