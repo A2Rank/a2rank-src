@@ -1753,6 +1753,13 @@ public sealed class Controller : IDisposable
     private bool _loggedAimDone;
 #endif
 
+    /// <summary>Whose buffs the list window shows: an enemy, a monster, and every player of another server (the same race too); only the players of my own server are left out. An unknown server counts as another one.</summary>
+    private bool BoardTarget(uint entity)
+    {
+        if (Session.Matcher.IsEnemy(entity)) return true;
+        return Session.Matcher.Who(entity) is { Server: var server } && !(server != 0 && server == Session.Matcher.SelfServer);
+    }
+
     private void UpdateBuffBoard()
     {
         if (!Settings.TargetBuffBoard || !ShowOverlays) { if (_buffBoard.IsVisible) _buffBoard.Hide(); return; }
@@ -1765,7 +1772,7 @@ public sealed class Controller : IDisposable
             Native.SetClickThrough(_buffBoard, BoardThrough);
         }
         var now = DateTimeOffset.Now;
-        var lines = _buffs.Snapshot(_targets.Aimed, now, Session.Matcher.IsEnemy, Settings.TargetBuffBoardNames).Select(x => (x.Name, x.Left, x.Total, false)).ToList();
+        var lines = _buffs.Snapshot(_targets.Aimed, now, BoardTarget, Settings.TargetBuffBoardNames).Select(x => (x.Name, x.Left, x.Total, false)).ToList();
         if (Settings.BuffBoardDebuffs) lines.AddRange(_debuffs.Snapshot(_targets.Aimed, now).Where(x => Settings.BuffBoardDebuffNames.Contains(x.Name)).Select(x => (x.Name, x.Left, x.Total, true)));
 #if DEVBUILD
         // development: why a buff is missing on the board is read from this (who was aimed, was he an enemy, which buffs were known at the moment of the aim and 1.5 s later)

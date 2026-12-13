@@ -21,11 +21,11 @@ static class BuffReplay
             {
                 session.Handle(e);
                 if (e is not MessageEvent { Message: var m }) continue;
-                if (m is IdentityMessage im) ids[im.Entity] = im;
+                if (m is IdentityMessage im) { ids[im.Entity] = im; if (Environment.GetEnvironmentVariable("SNAP") == "1" && im.Effects is { Count: > 0 } carried) foreach (var fx in carried) if (BuffWatcher.NameOf(fx.EffectId) is { } carriedName) output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} CARRIED {im.Name}/{im.Server} entity={im.Entity} {carriedName} dur={fx.DurationMs}ms"); }
                 if (m is EnterWorldMessage ew) output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss} enter {ew.Name}/{ew.Server} entity={ew.Entity}");
                 var aimedAt = targets.Observe(m, e.Time);
                 if (aimedAt is not null && Environment.GetEnvironmentVariable("TARGETS") == "1") output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} TARGET class {aimedAt.ClassCode} name {aimedAt.Name} id {aimedAt.Id} server {aimedAt.Server} race {aimedAt.Race} | mine: server {session.Matcher.SelfServer} race {session.Matcher.MyRace()} arena {session.Matcher.InArena} self {session.Matcher.SelfName}");
-                if (targets.Aimed != lastAimed) { lastAimed = targets.Aimed; output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} aimed -> {lastAimed} ({(ids.TryGetValue(lastAimed, out var q) ? q.Name + "/" + q.ClassCode + "/srv" + q.Server : "?")}) dbg={Dbg(targets)} info={(targets.AimedPlayer is { } ap ? ap.Name + "/" + ap.Server : "NULL")}"); }
+                if (targets.Aimed != lastAimed) { lastAimed = targets.Aimed; output.WriteLine($"{e.Time.ToOffset(TimeSpan.FromHours(9)):HH:mm:ss.fff} aimed -> {lastAimed} ({(ids.TryGetValue(lastAimed, out var q) ? q.Name + "/" + q.ClassCode + "/srv" + q.Server : "?")}) snap=[{string.Join(", ", buffs.Snapshot(lastAimed, e.Time, _ => true).Select(x => $"{x.Name} {x.Left:0.0}s"))}] dbg={Dbg(targets)} info={(targets.AimedPlayer is { } ap ? ap.Name + "/" + ap.Server : "NULL")}"); }
                 var told = buffs.Observe(m, targets.Aimed, e.Time, session.Matcher.IsEnemy);
                 if (m is EffectAppliedMessage a && (a.EffectId / 10000 is 11380 or 17270 or 18440 || Environment.GetEnvironmentVariable("ALLFX") == "1" && (a.Target == lastAimed || a.Source == lastAimed)))
                 {
