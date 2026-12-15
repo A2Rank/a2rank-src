@@ -26,6 +26,87 @@ public partial class App
         if (Array.IndexOf(args, "--preview-overlay") is >= 0 and var po && po + 1 < args.Length) { PreviewMain(); Snapshot<OverlayWindow>(args[po + 1]); }
         if (Array.IndexOf(args, "--selftest-settings") is >= 0 and var st && st + 1 < args.Length) SelfTestSettings(args[st + 1]);
         if (Array.IndexOf(args, "--preview-card") is >= 0 and var at && at + 2 < args.Length) PreviewCard(args[at + 1], args[at + 2]);
+        if (Array.IndexOf(args, "--preview-shot") is >= 0 and var ps && ps + 2 < args.Length) SnapshotNamed(args[ps + 1], args[ps + 2]);
+        if (Array.IndexOf(args, "--preview-markboard") is >= 0 and var pm && pm + 1 < args.Length) PreviewMarkBoard(args[pm + 1]);
+        if (Array.IndexOf(args, "--preview-cooldown") is >= 0 and var pc && pc + 1 < args.Length) PreviewCooldownBoard(args[pc + 1]);
+        if (Array.IndexOf(args, "--preview-nearby") is >= 0 and var pn && pn + 1 < args.Length) PreviewNearby(args[pn + 1]);
+    }
+
+    /// <summary>Development: a window of the app found by the name of its class (e.g. KillListWindow), drawn to a PNG file after three seconds, and the app ends.</summary>
+    private void SnapshotNamed(string typeName, string file)
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            try { Draw(Current.Windows.Cast<Window>().First(w => w.GetType().Name == typeName && w.IsVisible), file); }
+            finally { Shutdown(); }
+        };
+        timer.Start();
+    }
+
+    /// <summary>Development: the "징표 목록" with made-up marks, drawn to a PNG file, and the app ends.</summary>
+    private void PreviewMarkBoard(string file)
+    {
+        var board = new MarkBoardWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 100, Top = 100 };
+        board.Display([("1", "예시검성", 101u), ("2", "예시치유", 102u), ("3", "예시궁성", 103u), ("0", "예시마도", 104u)]);
+        board.Show();
+        PanelShot(board, file);
+    }
+
+    /// <summary>Development: the cooldown window, the party on the left and the aimed player on the right, with made-up skills; drawn to a PNG file, and the app ends.</summary>
+    private void PreviewCooldownBoard(string file)
+    {
+        var board = new CooldownBoardWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 100, Top = 100 };
+        board.SetSides(true, true);
+        board.Subtitle = "파티원 3명 모두 알아봄";
+        board.AimedSubtitle = "예시검성";
+        board.Display([("예시치유 · 구원", 42, 90), ("예시호법 · 유스티엘의 권능", 0, 120), ("예시수호 · 네자칸의 방패", 17.5, 60)]);
+        board.DisplayAimed([("근성", 26, 45), ("동면", 0, 60), ("명령: 대역", 8.2, 60)]);
+        board.Show();
+        PanelShot(board, file);
+    }
+
+    /// <summary>Development: the names of the players killed often, as they show in the middle of the screen; drawn to a PNG file, and the app ends.</summary>
+    private void PreviewNearby(string file)
+    {
+        var window = new NearbyVictimWindow { Left = 100, Top = 100 };
+        window.Display([new("예시검성", "검성", 5), new("예시치유", "치유성", 4), new("예시궁성", "", 3)]);
+        window.Show();
+        PanelShot(window, file);
+    }
+
+    /// <summary>The content of a small window on the panel color with a margin, at twice the size (as the buff window of the README).</summary>
+    private void PanelShot(Window window, string file)
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            try
+            {
+                window.UpdateLayout();
+                var root = (FrameworkElement)window.Content;
+                double width = root.ActualWidth, height = root.ActualHeight;
+                const double scale = 2;
+                var visual = new DrawingVisual();
+                using (var dc = visual.RenderOpen())
+                {
+                    dc.DrawRectangle((Brush)window.FindResource("PanelBaseBrush"), null, new Rect(0, 0, width + 24, height + 24));
+                    dc.PushTransform(new TranslateTransform(12, 12));
+                    dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, width, height));
+                    dc.Pop();
+                }
+                var bitmap = new RenderTargetBitmap((int)((width + 24) * scale), (int)((height + 24) * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                bitmap.Render(visual);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(file);
+                encoder.Save(stream);
+            }
+            finally { Shutdown(); }
+        };
+        timer.Start();
     }
 
     /// <summary>
@@ -46,6 +127,14 @@ public partial class App
         s.BuffBoardDebuffs = true;
         s.BuffBoardDebuffNames = [.. groups[0].Names.Take(2), .. groups[2].Names.Take(1)];
         s.ArenaAutoInfo = true;
+        s.KillRepeatAlert = true;
+        s.NearbyVictimBoard = true;
+        s.ShowMarkBoard = true;
+        s.MarkAlert = true;
+        s.ShowCooldownBoard = true;
+        s.ShowAimedCooldownBoard = true;
+        s.SelfBuffAlert = true;
+        s.HideOnGameMenu = true;
         s.OpenCards = [.. s.OpenCards, title];   // (the blocks are folded at first)
         _controller.ShowSettings();
         var window = Current.Windows.OfType<SettingsWindow>().First();

@@ -85,6 +85,24 @@ public sealed class KillMatcher
         SelfEntity = entity;
     }
 
+    /// <summary>My entity, name, server, race and class as known now; null while my entity or name is not known.</summary>
+    public (uint Entity, string Name, int Server, int Race, int Class, uint CharacterId)? SelfState()
+    {
+        if (SelfEntity is not uint entity || SelfName.Length == 0) return null;
+        var c = _identities.GetValueOrDefault(entity);
+        return (entity, SelfName, SelfServer, c?.Race ?? SelfRankingRace ?? 0, c?.Class ?? 0, c?.CharacterId ?? 0);
+    }
+
+    /// <summary>Who I am, from before the app restarted on the same connection (<see cref="SessionHandoff"/>); nothing else is known yet.</summary>
+    public void RestoreSelf(uint entity, string name, int server, int race, int @class, uint characterId)
+    {
+        SelfEntity = entity;
+        SelfName = name;
+        SelfServer = server;
+        SelfRankingRace = race is 1 or 2 ? race : null;
+        if (race is 1 or 2) _identities[entity] = new Character(name, server, race, @class, characterId);
+    }
+
     /// <param name="server">In-game server, 0 to keep the known one (the ranking row's code is not it).</param>
     public void SetSelf(string name, int race, int server = 0)
     {

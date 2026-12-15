@@ -101,6 +101,8 @@ public abstract record PartyMessage(ulong CharacterId) : GameMessage;
 public sealed record PartyFormedMessage(ulong CharacterId, string Name, string PartyId, IReadOnlyList<(ulong Id, string Name)>? Others = null) : PartyMessage(CharacterId);
 public sealed record PartyMemberMessage(ulong CharacterId, string Name, string PartyId, bool Pending = false) : PartyMessage(CharacterId);
 public sealed record PartyLeftMessage(ulong CharacterId) : PartyMessage(CharacterId);
+/// <summary>13 92 (13 92 00 00): my party was dissolved (seen alone when the party is disbanded, and with 1F 92 03).</summary>
+public sealed record PartyDisbandedMessage() : PartyMessage(0);
 /// <summary>1C 92: a periodic status of one party member (every 1-15 s while in a party): tells who is in my party even when the party was formed before the meter started.</summary>
 /// <summary>
 /// 05 38 of type 0B or 0A: one tick of an over-time effect on <paramref name="Target"/> from <paramref name="Source"/> (type 0A, <paramref name="Damage"/>: damage over time of a debuff; 0B: the same entity for a heal over time such as 재생의 빛:
@@ -239,6 +241,7 @@ public static class MessageParser
                 (0x4A, 0x36) => ParseStatChange(m),
                 (0x01, 0x38) => m.Length == 9 && m[2] == 0 && m[3] == 0 && m[4] == 0 ? new SkillCastMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[5..])) : null,
                 (0x1F, 0x92) => m.Length == 3 ? new PartyEndedMessage(m[2]) : null,
+                (0x13, 0x92) => m.Length == 4 ? new PartyDisbandedMessage() : null,
                 (0x08, 0x92) => ParsePartyJoin(m),
                 (0x01, 0x91) => ParseFieldBoss(m),
                 (0x07, 0xE3) => ParseEventSchedule(m),

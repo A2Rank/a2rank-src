@@ -69,7 +69,8 @@ internal sealed class RelayClient : IDisposable
     {
         lock (_gate)
         {
-            _cts?.Cancel();
+            // (the cancel runs the closing of the connection inline: done on a pool thread, the UI thread would wait 100-350 ms for it; logs 2026-12-13..15)
+            if (_cts is { } old) _ = Task.Run(old.Cancel);   // (not disposed: the loop may still look at its token)
             _cts = null;
             _writer = null;
             Connected = false;

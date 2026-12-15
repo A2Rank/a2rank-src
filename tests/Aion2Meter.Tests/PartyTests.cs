@@ -41,6 +41,19 @@ public class PartyTests
     }
 
     [Fact]
+    public void DisbandedPartyIsEmpty()
+    {
+        // 2026-12-16 02:21:17: a three-person party disbanded; the only message was 13 92 00 00
+        Assert.IsType<PartyDisbandedMessage>(Parse("13920000"));
+        var party = new PartyTracker();
+        party.Handle(new PartyFormedMessage(1, "나", "G", [(2, "가"), (3, "다")]), "나");
+        Assert.Equal(3, party.Size);
+        Assert.True(party.Handle((PartyMessage)Parse("13920000")!, "나"));
+        Assert.Equal(0, party.Size);
+        Assert.Empty(party.Names);
+    }
+
+    [Fact]
     public void BiggerPartyShrinksOneByOneAndEndsWhenILeave()
     {
         var party = new PartyTracker();

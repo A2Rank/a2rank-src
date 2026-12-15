@@ -44,6 +44,7 @@ public partial class SettingsWindow : Window
         OnlyWithGame.IsChecked = s.OnlyWithGame;
         MuteWhenInactive.IsChecked = s.MuteWhenInactive;
         PauseWhenHidden.IsChecked = s.PauseWhenHidden;
+        HideOnGameMenu.IsChecked = s.HideOnGameMenu;
         SnapToEdges.IsChecked = s.SnapToEdges;
         PassthroughMainOnly.IsChecked = s.PassthroughMainOnly;
         ShowNextEvent.IsChecked = s.ShowNextEvent;
@@ -363,6 +364,80 @@ public partial class SettingsWindow : Window
     private void OnSelfBuffVolumeDone(object sender, MouseButtonEventArgs e) => _controller.PlaySelfBuffPreview();
 
     private void OnSelfBuffTest(object sender, RoutedEventArgs e) => _controller.PlaySelfBuffPreview();
+
+    private void OnNearbyMoveChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetNearbyMoveMode(NearbyMoveMode.IsChecked == true);
+    }
+
+    private void OnNearbyResetPosition(object sender, RoutedEventArgs e) => _controller.ResetNearbyVictimPosition();
+
+    private void OnNearbyPreview(object sender, RoutedEventArgs e) => _controller.PreviewNearbyVictims();
+
+    private void OnNearbyChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetNearbyVictimBoard(NearbyVictimBoard.IsChecked == true);
+    }
+
+    private void OnNearbyFontSize(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (NearbyFontText is null) return; // during InitializeComponent
+        NearbyFontText.Text = $"{e.NewValue:0}";
+        if (_loading) return;
+        _controller.SetNearbyVictimFontSize(e.NewValue);
+    }
+
+    private void OnNearbyMax(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (NearbyMaxText is null) return; // during InitializeComponent
+        NearbyMaxText.Text = $"{e.NewValue:0}명";
+        if (_loading) return;
+        _controller.SetNearbyVictimMax((int)Math.Round(e.NewValue));
+    }
+
+    private void OnKillRepeatChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.SetKillRepeatAlert(KillRepeatAlert.IsChecked == true);
+        RefreshKillRepeat();
+    }
+
+    private void OnKillRepeatVolume(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (KillRepeatVolumeText is null) return; // during InitializeComponent
+        KillRepeatVolumeText.Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+        _controller.SetKillRepeatVolume((int)e.NewValue);
+    }
+
+    private void OnKillRepeatVolumeDone(object sender, MouseButtonEventArgs e) => _controller.PlayKillRepeatPreview();
+
+    private void OnKillRepeatTest(object sender, RoutedEventArgs e) => _controller.PlayKillRepeatPreview();
+
+    private void RefreshKillRepeat()
+    {
+        bool was = _loading;
+        _loading = true;   // filling the controls is not the user moving them (the font slider would show the preview)
+        try { FillKillRepeat(); }
+        finally { _loading = was; }
+    }
+
+    private void FillKillRepeat()
+    {
+        var s = _controller.Settings;
+        KillRepeatAlert.IsChecked = s.KillRepeatAlert;
+        NearbyVictimBoard.IsChecked = s.NearbyVictimBoard;
+        NearbyMoveMode.IsChecked = _controller.NearbyMoveMode;
+        if (NearbyFontSlider.Value != s.NearbyVictimFontSize) NearbyFontSlider.Value = s.NearbyVictimFontSize;
+        NearbyFontText.Text = $"{s.NearbyVictimFontSize:0}";
+        if (NearbyMaxSlider.Value != s.NearbyVictimMax) NearbyMaxSlider.Value = s.NearbyVictimMax;
+        NearbyMaxText.Text = $"{s.NearbyVictimMax}명";
+        KillRepeatVolumeSlider.IsEnabled = s.KillRepeatAlert;
+        if (KillRepeatVolumeSlider.Value != s.KillRepeatVolume) KillRepeatVolumeSlider.Value = s.KillRepeatVolume;
+        KillRepeatVolumeText.Text = $"{s.KillRepeatVolume}%";
+    }
 
     private void RefreshSelfBuff()
     {
@@ -767,6 +842,26 @@ public partial class SettingsWindow : Window
         RefreshDebuff();
     }
 
+    /// <summary>Every alert that has a sound of its own: its key (the Tag of its list), the name shown next to a sound that it uses, its list and the sound now set.</summary>
+    private List<(string Tag, string Title, ComboBox Box, int Tone, bool On)> ToneUsers()
+    {
+        var s = _controller.Settings;
+        return
+        [
+            ("boss", "필드보스·컨텐츠 알림", BossTone, s.BossTone, s.BossSound),
+            ("target", "조준한 상대 직업 알림", TargetTone, s.TargetTone, s.TargetAlert),
+            ("debuff", "나에게 걸린 디버프 알림", DebuffTone, s.DebuffTone, s.DebuffAlert),
+            ("targetDebuff", "조준한 상대 디버프 알림", TargetDebuffTone, s.TargetDebuffTone, s.TargetDebuffAlert),
+            ("targetBuff", "조준한 상대 버프 알림", TargetBuffTone, s.TargetBuffTone, s.TargetBuffAlert),
+            ("selfBuff", "나에게 걸린 버프 알림", SelfBuffTone, s.SelfBuffTone, s.SelfBuffAlert),
+            ("killRepeat", "많이 잡은 상대 알림", KillRepeatTone, s.KillRepeatTone, s.KillRepeatAlert),
+        ];
+    }
+
+    private string ToneName(int tone) => tone >= AlertTone.CustomBase
+        ? _controller.Settings.CustomSounds.FirstOrDefault(x => AlertTone.CustomBase + x.Id == tone)?.Name ?? "내 알림음"
+        : AlertTone.ToneNames[Math.Clamp(tone, 0, AlertTone.ToneNames.Length - 1)];
+
     private static string ToneLabel(int number, string name) => $"{number}. {(name.Length > 22 ? name[..22] + "…" : name)}";
 
     /// <summary>The list of sounds of every alert, with the one that is set (without playing it).</summary>
@@ -776,9 +871,11 @@ public partial class SettingsWindow : Window
         _loadingTones = true;
         _toneValues.Clear();
         var labels = new List<string>();
-        for (int i = 0; i < AlertTone.ToneNames.Length; i++) { _toneValues.Add(i); labels.Add(ToneLabel(i + 1, AlertTone.ToneNames[i])); }
-        for (int i = 0; i < s.CustomSounds.Count; i++) { _toneValues.Add(AlertTone.CustomBase + s.CustomSounds[i].Id); labels.Add(ToneLabel(AlertTone.ToneNames.Length + i + 1, s.CustomSounds[i].Name)); }
-        foreach (var (box, tone) in new[] { (BossTone, s.BossTone), (TargetTone, s.TargetTone), (DebuffTone, s.DebuffTone), (TargetDebuffTone, s.TargetDebuffTone), (TargetBuffTone, s.TargetBuffTone), (SelfBuffTone, s.SelfBuffTone) })
+        var users = ToneUsers();
+        string Used(int tone) => users.Where(u => u.On && u.Tone == tone).Select(u => u.Title).ToList() is { Count: > 0 } names ? " - " + string.Join(", ", names) : "";
+        for (int i = 0; i < AlertTone.ToneNames.Length; i++) { _toneValues.Add(i); labels.Add(ToneLabel(i + 1, AlertTone.ToneNames[i]) + Used(i)); }
+        for (int i = 0; i < s.CustomSounds.Count; i++) { _toneValues.Add(AlertTone.CustomBase + s.CustomSounds[i].Id); labels.Add(ToneLabel(AlertTone.ToneNames.Length + i + 1, s.CustomSounds[i].Name) + Used(AlertTone.CustomBase + s.CustomSounds[i].Id)); }
+        foreach (var (_, _, box, tone, _) in users)
         {
             // (the lists are filled again only when they changed: an open list must not be closed by the refresh every second)
             if (box.Items.Count != labels.Count || !labels.SequenceEqual(box.Items.Cast<string>()))
@@ -796,7 +893,20 @@ public partial class SettingsWindow : Window
     private void OnToneChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingTones || _loading || sender is not ComboBox { Tag: string alert, SelectedIndex: >= 0 } box) return;
-        if (box.SelectedIndex < _toneValues.Count) _controller.SetTone(alert, _toneValues[box.SelectedIndex]);
+        if (box.SelectedIndex >= _toneValues.Count) return;
+        int tone = _toneValues[box.SelectedIndex];
+        var all = ToneUsers();
+        var shared = all.First(u => u.Tag == alert).On ? all.Where(u => u.On && u.Tag != alert && u.Tone == tone).Select(u => u.Title).ToList() : [];   // (only alerts that are switched on: a switched-off one makes no sound)
+        _controller.SetTone(alert, tone);
+        // (after this handler: the lists are filled again with the new places of use, and an open list must not be changed from inside its own event)
+        Dispatcher.BeginInvoke(() =>
+        {
+            LoadTones();
+            if (shared.Count == 0) return;
+            string mine = ToneUsers().First(u => u.Tag == alert).Title;
+            MessageBox.Show(this, $"'{ToneName(tone)}' 알림음이 다른 알림과 겹칩니다.\n\n겹치는 알림: {string.Join(", ", shared)}\n지금 고른 알림: {mine}\n\n소리만으로는 어느 알림인지 구분하기 어렵습니다. 그대로 쓰셔도 되고, 다른 알림음을 고르셔도 됩니다.",
+                "알림음 겹침", MessageBoxButton.OK, MessageBoxImage.Warning);
+        });
     }
 
     private void RefreshDebuff()
@@ -804,6 +914,7 @@ public partial class SettingsWindow : Window
         LoadTones();
         RefreshTargetBuff();
         RefreshSelfBuff();
+        RefreshKillRepeat();
         UpdateCardHeaders();
         var s = _controller.Settings;
         Refresh(Mine, s.DebuffAlert, s.DebuffNames, s.DebuffVolume, _controller.DebuffsSeen, OnDebuffChanged);
@@ -1147,6 +1258,7 @@ public partial class SettingsWindow : Window
         s.OnlyWithGame = OnlyWithGame.IsChecked == true;
         s.MuteWhenInactive = MuteWhenInactive.IsChecked == true;
         s.PauseWhenHidden = PauseWhenHidden.IsChecked == true;
+        s.HideOnGameMenu = HideOnGameMenu.IsChecked == true;
         s.SnapToEdges = SnapToEdges.IsChecked == true;
         s.PassthroughMainOnly = PassthroughMainOnly.IsChecked == true;
         s.LightMode = FullMode.IsChecked != true;

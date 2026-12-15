@@ -170,6 +170,8 @@ public sealed class Controller : IDisposable
         Session.LoadSchedule(DateTimeOffset.Now);
         Session.ScheduleNote += note => Log.Write("schedule: " + note);
         Session.DuelNote += note => Log.Write("duel: " + note);
+        Session.HandoffNote += Log.Write;
+        ReadHandoff();
         Session.ScheduleChanged += () => { var now = DateTimeOffset.Now; Log.Write($"schedule: artifact {Session.NextArtifact(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextArtifact(now).Source}), nahma {Session.NextNahma(now).At?.ToOffset(FieldBosses.GameOffset):MM-dd HH:mm} ({Session.NextNahma(now).Source})"); };
         Session.Changed += () => _dirty = true;
         _relay.CastReceived += (from, cast) => _relayIn.Enqueue((from, cast));
@@ -293,7 +295,7 @@ public sealed class Controller : IDisposable
         ApplyPanelOpacity();
         HookCharacterInfoPlace();
         BossSound.CustomFile = id => Settings.CustomSounds.FirstOrDefault(x => x.Id == id) is { } sound ? Path.Combine(SoundsFolder, sound.File) : null;
-        BossSound.Muted = () => Settings.MuteWhenInactive && !ShowOverlays;
+        BossSound.Muted = () => Settings.MuteWhenInactive && !WindowsAllowed;
         _overlay.Show();
         ApplyTopmost();
         ApplyPerformance();
@@ -438,7 +440,90 @@ public sealed class Controller : IDisposable
     private HashSet<uint> _gamePids = [];
 
     /// <summary>The meter windows are shown: not switched off by the user (hotkey) and not hidden because another program is in front.</summary>
-    private bool ShowOverlays => _overlayVisible && !_focusHidden;
+    private bool ShowOverlays => WindowsAllowed;
+
+    /// <summary>The windows are not hidden by the hotkey nor by another program in front (an open game menu does not count: the sounds go on, the packets are watched).</summary>
+    private bool WindowsAllowed => _overlayVisible && !_focusHidden;
+
+    // ---- a game menu is open (inventory, ESC menu, map ...): the windows fade out (they stay open, clear and click-through) and fade back in when it closes
+    private bool _menuHidden;
+    private readonly Dictionary<Window, double> _fadeTarget = [];
+    private static readonly Duration MenuFadeOut = new(TimeSpan.FromMilliseconds(250)), MenuFadeIn = new(TimeSpan.FromMilliseconds(200));
+    private int _menuMisses;
+    private long _menuCheckedAt;
+    private const int MenuCheckMs = 250;
+
+    /// <summary>
+    /// Four times a second while the game is in front with its cursor shown: looks for the close button of a game menu in the top right corner of the game window.
+    /// Hides at the first sight, shows again after two checks without it (a half second), so that a moving picture does not make the windows blink.
+    /// </summary>
+    private void CheckGameMenu()
+    {
+        long now = Environment.TickCount64;
+        if (now - _menuCheckedAt < MenuCheckMs) return;
+        _menuCheckedAt = now;
+        bool menu = false;
+        double score = double.NaN;
+        if (Settings.HideOnGameMenu && WindowsAllowed && GameScreen.CursorShowing())
+        {
+            RefreshGamePids();
+            nint game = GameScreen.FrontWindowOf(_gamePids);
+            if (game != 0 && GameScreen.Picture(game, Core.CloseButtonMatch.Box) is { } picture)
+                menu = (score = Core.CloseButtonMatch.Score(picture.Gray, picture.Width, picture.Height, picture.WindowHeight)) >= Core.CloseButtonMatch.Threshold;
+        }
+        _menuMisses = menu ? 0 : _menuMisses + 1;
+        bool hide = menu || (_menuHidden && _menuMisses < 2);
+        if (hide == _menuHidden)
+        {
+            if (hide) FadeMenuWindows();   // a window that came up meanwhile (a buff, a name) fades out too
+            return;
+        }
+        _menuHidden = hide;
+        Log.Write($"game menu: {(hide ? "open, windows fading out" : "closed, windows back")} (close button score {score:0.00})");
+        FadeMenuWindows();
+        if (hide)
+        {
+            foreach (var w in MeterWindows()) Native.SetClickThrough(w, true);
+            _release.Hide();
+        }
+        else
+        {
+            SetPassthrough(_passthrough);   // the click-through of each window as it was (and the release button)
+            if (_nearbyWindow is not null) Native.SetClickThrough(_nearbyWindow, !NearbyMoveMode);
+        }
+    }
+
+    /// <summary>The windows that step aside for a game menu.</summary>
+    private IEnumerable<Window> MeterWindows()
+    {
+        yield return _overlay;
+        yield return _killList;
+        yield return _live;
+        yield return _buffBoard;
+        yield return _markBoard;
+        yield return _cooldownBoard;
+        if (_nearbyWindow is not null) yield return _nearbyWindow;
+    }
+
+    /// <summary>Starts each window's fade towards clear (a menu is open) or back to full; a window already there or on its way is left alone.</summary>
+    private void FadeMenuWindows()
+    {
+        double target = _menuHidden ? 0 : 1;
+        foreach (var w in MeterWindows())
+        {
+            if (w.Opacity == target && !w.HasAnimatedProperties) continue;
+            if (w.HasAnimatedProperties && _fadeTarget.TryGetValue(w, out double going) && going == target) continue;
+            _fadeTarget[w] = target;
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(target, _menuHidden ? MenuFadeOut : MenuFadeIn) { FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd };
+            fade.Completed += (_, _) =>
+            {
+                if (_fadeTarget.GetValueOrDefault(w, -1) != target) return;   // a newer fade took over
+                w.BeginAnimation(Window.OpacityProperty, null);   // the end value stays as the plain value
+                w.Opacity = target;
+            };
+            w.BeginAnimation(Window.OpacityProperty, fade);
+        }
+    }
 
     /// <summary>Called twice a second and when the setting changes: with "게임 창이 맨 앞일 때만 표시" the windows hide whenever the game is not in front (also when it is not running); only the game or one of this app's own windows keeps them shown. The tray icon still opens the settings.</summary>
     private void CheckGameFocus()
@@ -453,14 +538,17 @@ public sealed class Controller : IDisposable
     /// <summary>Another program (not the game, not this app) is in front now.</summary>
     private bool OtherProgramInFront()
     {
-        long now = Environment.TickCount64;
-        if (now - _gamePidsAt > 2000)
-        {
-            _gamePidsAt = now;
-            _gamePids = [.. System.Diagnostics.Process.GetProcessesByName("Aion2").Select(p => (uint)p.Id)];
-        }
+        RefreshGamePids();
         uint front = Native.ForegroundProcess();
         return front != 0 && !_gamePids.Contains(front) && front != (uint)Environment.ProcessId;
+    }
+
+    private void RefreshGamePids()
+    {
+        long now = Environment.TickCount64;
+        if (now - _gamePidsAt <= 2000) return;
+        _gamePidsAt = now;
+        _gamePids = [.. System.Diagnostics.Process.GetProcessesByName("Aion2").Select(p => (uint)p.Id)];
     }
 
     private void ApplyOverlayVisibility()
@@ -632,6 +720,7 @@ public sealed class Controller : IDisposable
             {
                 if (untilKst is { } u && Kst.Of(e.Time).TimeOfDay > u) goto done;
                 Session.Handle(e);
+                if (Settings.NearbyVictimBoard && e is MessageEvent { Message: var nearbyMessage }) ObserveNearby(nearbyMessage, e.Time);
                 last = e.Time;
                 if (e.Time - tick >= TimeSpan.FromSeconds(1)) { Session.Tick(e.Time); tick = e.Time; }
             }
@@ -1138,6 +1227,32 @@ public sealed class Controller : IDisposable
         Application.Current.Shutdown();
     }
 
+    /// <summary>Who I am, for the next start on the same game connection (after an update or a restart).</summary>
+    private void WriteHandoff()
+    {
+        try
+        {
+            if (Session.Handoff(DateTimeOffset.Now) is { } handoff) File.WriteAllText(Paths.Handoff, handoff.ToJson());
+            else File.Delete(Paths.Handoff);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("handoff: not written, " + e.Message); }
+    }
+
+    /// <summary>Reads (and removes) what the last run wrote; the session takes it over only on the same connection.</summary>
+    private void ReadHandoff()
+    {
+        try
+        {
+            if (!File.Exists(Paths.Handoff)) return;
+            var handoff = SessionHandoff.FromJson(File.ReadAllText(Paths.Handoff));
+            File.Delete(Paths.Handoff);
+            if (handoff is null) return;
+            Session.OfferHandoff(handoff);
+            Log.Write($"handoff: {handoff.Name}/{handoff.Server} from {handoff.SavedAt:HH:mm:ss}, waiting for its connection");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("handoff: not read, " + e.Message); }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -1151,6 +1266,7 @@ public sealed class Controller : IDisposable
         _clock.Stop();
         _capture.Dispose();
         Pump();
+        WriteHandoff();
         Session.Shutdown(DateTimeOffset.Now);   // the period in progress becomes a record before the database closes
         SaveSettings();
         UnregisterHotkeys();
@@ -1162,6 +1278,121 @@ public sealed class Controller : IDisposable
         Store.Dispose();
         // A downloaded update is installed after a normal exit (not when restarting for it or uninstalling).
         if (!_leaving) Updater.ApplyOnExit();
+    }
+
+    /// <summary>The players pinned in the kill list (killed at least the pin count this hour): set by the 100 ms timer, read by the capture thread when I aim.</summary>
+    private volatile HashSet<(string, int)> _repeatVictims = [];
+    private (HourlyKillList List, int Revision, int Threshold) _repeatKey;
+    private Dictionary<(string, int), KillTally> _repeatTallies = [];   // (the same players with their count and class, for the names on the screen; UI thread)
+
+    private readonly NearbyTracker _nearby = new();
+    private NearbyVictimWindow? _nearbyWindow;
+    private static readonly TimeSpan NearbyWindow = TimeSpan.FromSeconds(20);
+
+    /// <summary>Who is in my view: named when they come into view, kept here by what they do.</summary>
+    private void ObserveNearby(GameMessage message, DateTimeOffset time)
+    {
+        switch (message)
+        {
+            case IdentityMessage id: _nearby.Identity(id.Entity, id.Name, id.Server, time); break;
+            case DamageMessage damage: _nearby.Touch(damage.Source, time); break;
+            case PeriodicMessage periodic: _nearby.Touch(periodic.Source, time); break;
+            case OtherCastMessage cast: _nearby.Touch(cast.Entity, time); break;
+        }
+    }
+
+    /// <summary>The names of the players pinned in the kill list who are in my view, in the middle of the screen (hidden when there are none).</summary>
+    private DateTimeOffset _nearbyPreviewUntil;
+    private bool _nearbyMoveApplied;
+
+    /// <summary>The mode where the names stay on the screen and can be dragged (not kept: the app starts with it off).</summary>
+    public bool NearbyMoveMode { get; private set; }
+
+    public void SetNearbyMoveMode(bool on)
+    {
+        NearbyMoveMode = on;
+        UpdateNearbyVictims(DateTimeOffset.Now);
+    }
+
+    private void OnNearbyMoved(double x, double y)
+    {
+        (Settings.NearbyVictimX, Settings.NearbyVictimY) = (x, y);
+        SaveSettings();
+    }
+
+    /// <summary>Shows two sample names for a few seconds (the settings button), also while the setting is off.</summary>
+    public void PreviewNearbyVictims() => _nearbyPreviewUntil = DateTimeOffset.Now.AddSeconds(6);
+
+    private void UpdateNearbyVictims(DateTimeOffset now)
+    {
+        bool preview = now < _nearbyPreviewUntil || NearbyMoveMode;
+        if (!preview && (!Settings.NearbyVictimBoard || !ShowOverlays)) { if (_nearbyWindow?.IsVisible == true) _nearbyWindow.Hide(); return; }
+        var victims = _repeatVictims;
+        List<NearbyVictim> names = preview
+            ? [new("예시이름", "검성", 5), new("홍길동", "마도성", 3)]
+            : _nearby.Present(now, NearbyWindow, (name, server) => victims.Contains((name, server))).Take(Math.Clamp(Settings.NearbyVictimMax, 1, 20))   // (the most recently seen, when there are more)
+                .Select(x => _repeatTallies.TryGetValue((x.Name, x.Server), out var t)
+                    ? new NearbyVictim(x.Name, t.Class != 0 ? PlayerClass.Name(t.Class) : "", t.Count)
+                    : new NearbyVictim(x.Name, "", Session.Kills.Threshold))
+                .OrderByDescending(x => x.Count).ThenBy(x => x.Name, StringComparer.Ordinal).ToList();   // (a steady order: by recency the cards would swap places all through a fight)
+        if (names.Count == 0 && _nearbyWindow?.IsVisible != true) return;
+        if (_nearbyWindow is null) { _nearbyWindow = new NearbyVictimWindow(); _nearbyWindow.Moved += OnNearbyMoved; }
+        _nearbyWindow.TextSize = Settings.NearbyVictimFontSize;
+        _nearbyWindow.SetPosition(Settings.NearbyVictimX, Settings.NearbyVictimY);
+        bool any = _nearbyWindow.Display(names);
+        if (any && !_nearbyWindow.IsVisible)
+        {
+            _nearbyWindow.Show();
+            Native.SetClickThrough(_nearbyWindow, !NearbyMoveMode);
+            _nearbyMoveApplied = NearbyMoveMode;
+            _nearbyWindow.SetMoveMode(NearbyMoveMode);
+        }
+        if (any && _nearbyMoveApplied != NearbyMoveMode)
+        {
+            _nearbyMoveApplied = NearbyMoveMode;
+            _nearbyWindow.SetMoveMode(NearbyMoveMode);
+            Native.SetClickThrough(_nearbyWindow, !NearbyMoveMode);
+        }
+        else if (!any && _nearbyWindow.IsVisible) _nearbyWindow.Hide();
+    }
+
+    public void SetNearbyVictimBoard(bool on)
+    {
+        Settings.NearbyVictimBoard = on;
+        if (!on) _nearbyWindow?.Hide();
+        SaveSettings();
+    }
+
+    public void SetNearbyVictimFontSize(double size)
+    {
+        Settings.NearbyVictimFontSize = Math.Clamp(Math.Round(size), 12, 80);
+        SaveSettings();
+        PreviewNearbyVictims();   // (the names show while the slider moves)
+    }
+
+    public void SetNearbyVictimMax(int count)
+    {
+        Settings.NearbyVictimMax = Math.Clamp(count, 1, 20);
+        SaveSettings();
+    }
+
+    public void ResetNearbyVictimPosition()
+    {
+        (Settings.NearbyVictimX, Settings.NearbyVictimY) = (50, 30);
+        SaveSettings();
+        PreviewNearbyVictims();
+    }
+
+    private void PublishRepeatVictims()
+    {
+        var kills = Session.Kills;
+        if (!Settings.KillRepeatAlert && !Settings.NearbyVictimBoard) { if (_repeatVictims.Count > 0) _repeatVictims = []; _repeatKey = default; return; }
+        var key = (kills, kills.Revision, kills.Threshold);
+        if (key == _repeatKey) return;
+        _repeatKey = key;
+        var pinned = kills.Sorted().Where(kills.IsPinned).ToList();
+        _repeatVictims = [.. pinned.Select(x => (x.Name, x.Server))];
+        _repeatTallies = pinned.GroupBy(x => (x.Name, x.Server)).ToDictionary(g => g.Key, g => g.First());
     }
 
     private void Pump()
@@ -1199,7 +1430,7 @@ public sealed class Controller : IDisposable
                         if (Watching) _sightings.Enqueue((cut.Entity, cut.Group, false, e.Time, true, 0));
                     }
                 }
-                if (e is MessageEvent { Message: MarkMessage or PartyEndedMessage or PartyFormedMessage } && _marks.Observe(((MessageEvent)e).Message)) _marksChanged = true;
+                if (e is MessageEvent { Message: MarkMessage or PartyEndedMessage or PartyDisbandedMessage or PartyFormedMessage } && _marks.Observe(((MessageEvent)e).Message)) _marksChanged = true;
                 if (_marks.PartyState(Session.Party.Size > 0, Session.Party.SelfLeft)) _marksChanged = true;
                 if (Settings.MarkAlert && e is MessageEvent { Message: var nearMessage } && _marks.Appeared(nearMessage, Session.Matcher.SelfEntity ?? 0, e.Time) is { } near) OnMarkedNear(near.Label, near.Name);
                 if (Settings.SelfBuffAlert && e is MessageEvent { Message: var selfBuffMessage } && _buffs.ObserveSelf(selfBuffMessage, Session.Matcher.SelfEntity, e.Time) is { } ownBuff) OnSelfBuff(ownBuff);
@@ -1211,12 +1442,17 @@ public sealed class Controller : IDisposable
                 Log.Write("event: " + ex);
             }
         }
-        UpdateBuffBoard();
-        UpdateMarkBoard();
-        SyncRelay();
-        UpdateCooldownBoard();
-        long handledAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        long step = System.Diagnostics.Stopwatch.GetTimestamp();
         Perf.Note("handling events", began, 30, handled);
+        // (each window and the relay on its own line: a slow pump said only "handling events" and the cause could not be told)
+        void Step(string what) { Perf.Note(what, step, 20, 0); step = System.Diagnostics.Stopwatch.GetTimestamp(); }
+        UpdateBuffBoard(); Step("pump: buff board");
+        PublishRepeatVictims(); UpdateNearbyVictims(now: DateTimeOffset.Now); Step("pump: repeat victims");
+        UpdateMarkBoard(); Step("pump: mark board");
+        SyncRelay(); Step("pump: relay");
+        UpdateCooldownBoard(); Step("pump: cooldown board");
+        CheckGameMenu(); Step("pump: game menu");
+        long handledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_dirty && Environment.TickCount64 - _refreshedAt >= RefreshGapMs) { _refreshedAt = Environment.TickCount64; Refresh(); }   // a crowd keeps it dirty all the time: at most one redraw per gap
         Perf.Note("refresh", handledAt, 30, 0);
     }
@@ -1418,15 +1654,33 @@ public sealed class Controller : IDisposable
     {
         Log.Write("boss alert: " + alert.Text);
         _overlay.ShowBossBanner(alert.Text);
-        if (!ShowOverlays) _tray?.ShowBalloonTip(8000, "필드보스", alert.Text, Forms.ToolTipIcon.Info);
+        if (!WindowsAllowed) _tray?.ShowBalloonTip(8000, "필드보스", alert.Text, Forms.ToolTipIcon.Info);
         if (!Settings.BossSound) return;
         BossSound.PlayTone(Settings.BossTone, Settings.BossVolume);   // every alert rings once
     }
 
 
+    private readonly Dictionary<(string, int), DateTimeOffset> _killRepeatRang = [];   // (packet thread only)
+    private static readonly TimeSpan KillRepeatQuiet = TimeSpan.FromMinutes(1);
+
+    /// <summary>One alert a minute for the same player: switching targets in a fight would ring again at every aim.</summary>
+    private bool KillRepeatDue(string name, int server)
+    {
+        var now = DateTimeOffset.Now;
+        if (_killRepeatRang.TryGetValue((name, server), out var last) && now - last < KillRepeatQuiet) return false;
+        if (_killRepeatRang.Count > 500) _killRepeatRang.Clear();
+        _killRepeatRang[(name, server)] = now;
+        return true;
+    }
+
     /// <summary>I aimed at a player: a short tone when the class is one the user chose (settings, "조준 알림"). Called on the packet thread as soon as the message arrives: only a sound is played.</summary>
     private void OnTargeted(TargetedPlayer who)
     {
+        if (Settings.KillRepeatAlert && who.ClassCode != 0 && _repeatVictims.Contains((who.Name, who.Server)) && KillRepeatDue(who.Name, who.Server))
+        {
+            Log.Write($"kill repeat alert: {who.Name} ({who.Server})");
+            BossSound.PlayTone(Settings.KillRepeatTone, Settings.KillRepeatVolume);
+        }
         if (Settings.TargetAlert && who.ClassCode == 0 && who.Id <= ushort.MaxValue)   // (monsters have bigger numbers: not worth a line)
             Log.Write($"target alert: class unknown for {who.Id} (identity messages seen {_targets.Identities}, biggest number {_targets.MaxSeen}, targets {_targets.Targets})");
         if (!Settings.TargetAlert || who.ClassCode == 0 || !Settings.TargetClasses.Contains(who.ClassCode)) return;
@@ -1484,6 +1738,20 @@ public sealed class Controller : IDisposable
         Settings.SelfBuffVolume = Math.Clamp(volume, 0, 100);
         SaveSettings();
     }
+
+    public void SetKillRepeatAlert(bool enabled)
+    {
+        Settings.KillRepeatAlert = enabled;
+        SaveSettings();
+    }
+
+    public void SetKillRepeatVolume(int volume)
+    {
+        Settings.KillRepeatVolume = Math.Clamp(volume, 0, 100);
+        SaveSettings();
+    }
+
+    public void PlayKillRepeatPreview() => BossSound.PlayTone(Settings.KillRepeatTone, Settings.KillRepeatVolume);
 
     public void PlaySelfBuffPreview() => BossSound.PlayTone(Settings.SelfBuffTone, Settings.SelfBuffVolume);
 
@@ -1815,6 +2083,7 @@ public sealed class Controller : IDisposable
             case "targetDebuff": Settings.TargetDebuffTone = tone; BossSound.PlayTone(tone, Settings.TargetDebuffVolume); break;
             case "targetBuff": Settings.TargetBuffTone = tone; BossSound.PlayTone(tone, Settings.TargetBuffVolume); break;
             case "selfBuff": Settings.SelfBuffTone = tone; BossSound.PlayTone(tone, Settings.SelfBuffVolume); break;
+            case "killRepeat": Settings.KillRepeatTone = tone; BossSound.PlayTone(tone, Settings.KillRepeatVolume); break;
             default: return;
         }
         SaveSettings();
@@ -1890,6 +2159,7 @@ public sealed class Controller : IDisposable
         if (Settings.TargetDebuffTone == tone) Settings.TargetDebuffTone = 3;
         if (Settings.TargetBuffTone == tone) Settings.TargetBuffTone = 4;
         if (Settings.SelfBuffTone == tone) Settings.SelfBuffTone = 8;
+        if (Settings.KillRepeatTone == tone) Settings.KillRepeatTone = 5;
         SaveSettings();
     }
 
@@ -1967,8 +2237,23 @@ public sealed class Controller : IDisposable
         SaveSettings();
     }
 
+    private DispatcherTimer? _saveTimer;
+
+    /// <summary>
+    /// Writes the settings 0.4 s after the last change: a slider being dragged changed them dozens of times a second, and each change wrote the file on the window thread
+    /// (and the cooldown reduction read from the game can flip back and forth). On exit they are written at once.
+    /// </summary>
     private void SaveSettings()
     {
+        if (_disposed) { SaveSettingsNow(); return; }
+        _saveTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => SaveSettingsNow(), Dispatcher.CurrentDispatcher);
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    private void SaveSettingsNow()
+    {
+        _saveTimer?.Stop();
         if (_overlay.IsLoaded) (Settings.OverlayLeft, Settings.OverlayTop) = (_overlay.Left, _overlay.Top);
         try
         {

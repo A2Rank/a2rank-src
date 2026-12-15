@@ -1,0 +1,11 @@
+<Window x:Class="Aion2Meter.App.NearbyVictimWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="많이 잡은 상대 근처" SizeToContent="WidthAndHeight"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False" IsHitTestVisible="False"
+        FontFamily="Malgun Gothic" TextOptions.TextFormattingMode="Display">
+    <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1.5" CornerRadius="10" Padding="10,6">
+        <StackPanel x:Name="Names" />
+    </Border>
+</Window>

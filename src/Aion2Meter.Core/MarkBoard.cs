@@ -16,7 +16,7 @@ public sealed class MarkBoard
     /// <returns>True when the board changed.</returns>
     public bool Observe(GameMessage message)
     {
-        if (message is PartyEndedMessage) { bool any = _marks.Count > 0; Clear(); return any; }   // the party is over: its marks go
+        if (message is PartyEndedMessage or PartyDisbandedMessage) { bool any = _marks.Count > 0; Clear(); return any; }   // the party is over: its marks go
         if (message is PartyFormedMessage) { bool any = _marks.Count > 0; Clear(); return any; }   // a new connection (a zone change, a log-in) or a new party: the server sends the party first and then the marks of those in view; the rest are gone with the zone (2026-12-05: marks stay while a party member is in the zone, all go when everyone left it)
         if (message is not MarkMessage m) return false;
         if (m.Entity == 0) return _marks.Remove(m.Number);

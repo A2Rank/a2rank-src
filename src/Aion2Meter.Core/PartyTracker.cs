@@ -71,6 +71,9 @@ public sealed class PartyTracker
                 PartyId ??= p.PartyId; // the GUID is per member, not per party: a member message never starts another party
                 if (p.Name.Length > 0 || !_members.ContainsKey(p.CharacterId)) _members[p.CharacterId] = p.Name; // a join message may lack the name
                 break;
+            case PartyDisbandedMessage:
+                Clear();
+                break;
             case PartyLeftMessage l:
                 _pending.Remove(l.CharacterId);
                 _heard.Remove(l.CharacterId);

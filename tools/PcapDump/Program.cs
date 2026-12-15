@@ -160,6 +160,18 @@ if (args.Length >= 1 && args[0] == "--identities")
     Identities.Run(args.Skip(1), Console.Out);
     return 0;
 }
+if (args.Length >= 2 && args[0] == "--release-check")
+{
+    // --release-check [--as 1019:name] [--pin 3] [--max 5] files...
+    string? who = null; int pin = 3, max = 5; var files = new List<string>();
+    for (int i = 1; i < args.Length; i++)
+        if (args[i] == "--as") who = args[++i];
+        else if (args[i] == "--pin") pin = int.Parse(args[++i]);
+        else if (args[i] == "--max") max = int.Parse(args[++i]);
+        else files.Add(args[i]);
+    ReleaseCheck.Run(files, who, pin, max, Console.Out);
+    return 0;
+}
 if (args.Length >= 2 && args[1] == "--session")
 {
     Replay.Run(args[0], Console.Out, args.Length >= 3 ? args[2] : null);

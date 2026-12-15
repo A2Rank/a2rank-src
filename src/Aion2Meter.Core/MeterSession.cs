@@ -140,14 +140,20 @@ public sealed class MeterSession
         {
             case MessageEvent { Message: var message }:
                 LastMessage = e.Time;
+                TakeHandoff(e.Token, e.Time);
+                if (message is EnterWorldMessage) _selfFlow = e.Token.Flow;
                 Handle(message, e.Token, e.Time);
+                if (_selfFlow is null && Matcher.SelfEntity is not null) _selfFlow = e.Token.Flow;
                 break;
             case GapEvent:
                 Points.Lost(e.Token.Flow);
                 Abyss.Lost(e.Token.Flow);
                 break;
             case ClosedEvent:
-                if (Points.ActiveFlow == e.Token.Flow)
+                // (right after a hand-off the points have no connection yet: then the connection I was taken over on is the one that counts)
+                bool mine = Points.ActiveFlow == e.Token.Flow || (Points.ActiveFlow is null && _selfFlow == e.Token.Flow);
+                if (_selfFlow == e.Token.Flow) _selfFlow = null;   // a hand-off is only for a connection still open
+                if (mine)
                 {
                     Matcher.Expire(e.Time);
                     Drain();
@@ -242,6 +248,9 @@ public sealed class MeterSession
                 // a member heard only by id who came into view before the party was noticed: his identity is already known
                 if (m is PartyStatusMessage known && known.CharacterId != 0 && Matcher.NameOfCharacter((uint)known.CharacterId) is { } seenName && Party.Name(known.CharacterId, seenName)) Changed?.Invoke();
                 break;
+            case PartyEndedMessage { Reason: 3 }:   // the party was dissolved (1F 92 03)
+                if (Party.Clear()) Changed?.Invoke();
+                break;
             case FieldBossMessage m:
                 OnFieldBoss(m, time);
                 break;
@@ -287,6 +296,35 @@ public sealed class MeterSession
     public event Action<string>? ScheduleNote;
     /// <summary>A line for the log about what the app saw of a duel (to find out why a detail is empty on some PC).</summary>
     public event Action<string>? DuelNote;
+
+    /// <summary>A line for the log when who I am was taken over from before a restart (or not).</summary>
+    public event Action<string>? HandoffNote;
+
+    private SessionHandoff? _handoff;
+    private FlowKey? _selfFlow;   // the connection on which I became known (my entity number belongs to it)
+
+    /// <summary>Who I am, to write when the app closes: my character on the game connection in use (null when not known).</summary>
+    public SessionHandoff? Handoff(DateTimeOffset now) =>
+        _selfFlow is { } flow && Matcher.SelfState() is { } me
+            ? new SessionHandoff(flow.Source, flow.SourcePort, flow.Destination, flow.DestinationPort, now, me.Entity, me.Name, me.Server, me.Race, me.Class, me.CharacterId)
+            : null;
+
+    /// <summary>Who I was before the app restarted: taken over at the first message of the same connection, while it is recent and I am not known yet.</summary>
+    public void OfferHandoff(SessionHandoff handoff) => _handoff = handoff;
+
+    private void TakeHandoff(StreamToken token, DateTimeOffset time)
+    {
+        if (_handoff is not { } h) return;
+        if (time - h.SavedAt > SessionHandoff.MaxAge) { _handoff = null; HandoffNote?.Invoke("handoff: too old, not used"); return; }
+        if (!h.Fits(token.Flow, time)) return;   // another connection (the game may have several): wait for that one
+        _handoff = null;
+        if (Matcher.SelfEntity is not null) return;   // the game told it already (I entered the world meanwhile)
+        Matcher.RestoreSelf(h.Entity, h.Name, h.Server, h.Race, h.Class, h.CharacterId);
+        _selfFlow = token.Flow;
+        SwitchCharacter(new CharacterKey(h.Server, h.Name), time);
+        HandoffNote?.Invoke($"handoff: {h.Name}/{h.Server} entity {h.Entity} taken over from before the restart ({(time - h.SavedAt).TotalSeconds:0} s)");
+        Changed?.Invoke();
+    }
 
     /// <summary>Where the times in use come from: the game's own packet, the time of day a packet of this week showed (the weekdays are fixed), or the defaults of the update note.</summary>
     public enum TimeSource { None, Packet, Learned, Default }

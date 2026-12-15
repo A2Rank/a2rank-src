@@ -30,6 +30,19 @@ public sealed class AppSettings
     public int TargetDebuffTone { get; set; } = 3;
     public int TargetBuffTone { get; set; } = 4;
     public int SelfBuffTone { get; set; } = 8;
+    /// <summary>A short tone when I aim at a player I killed at least <see cref="PinThreshold"/> times this hour (the ones pinned in the kill list).</summary>
+    public bool KillRepeatAlert { get; set; }
+    /// <summary>The names of the players pinned in the kill list who are in my view, in orange in the middle of the screen.</summary>
+    public bool NearbyVictimBoard { get; set; }
+    public double NearbyVictimFontSize { get; set; } = 26;
+
+    /// <summary>How many of them are shown at most (the most recently seen first).</summary>
+    public int NearbyVictimMax { get; set; } = 5;
+    /// <summary>Where the names are, in percent of the screen: the middle of the names across (0 = left edge, 100 = right edge) and their top down.</summary>
+    public double NearbyVictimX { get; set; } = 50;
+    public double NearbyVictimY { get; set; } = 30;
+    public int KillRepeatTone { get; set; } = 5;
+    public int KillRepeatVolume { get; set; } = 60;
     /// <summary>Debuff alert: a short tone when a debuff of one of the chosen names (skill names) lands on me.</summary>
     public bool DebuffAlert { get; set; }
     public string[] DebuffNames { get; set; } = [];
@@ -148,6 +161,9 @@ public sealed class AppSettings
 
     /// <summary>No packet watching while the meter windows are hidden (less load); what the game sends meanwhile is not counted.</summary>
     public bool PauseWhenHidden { get; set; }
+
+    /// <summary>All meter windows hide while a game menu is open (inventory, ESC menu, map ...), told by the close button the game draws in the top right corner (<see cref="Aion2Meter.Core.CloseButtonMatch"/>).</summary>
+    public bool HideOnGameMenu { get; set; }
     /// <summary>Light mode (the default; off = "성능 모드" in the settings): the app yields to the game (lower priority), redraws its windows less often, lists at most 5 in the live fight window (packet recording is its own setting). Off: as it was.</summary>
     public bool LightMode { get; set; } = true;
     /// <summary>The main window also shows how many points are left to a goal rank, in ALL and/or in my class (each on its own; both off: the main window is as it was).</summary>
@@ -294,6 +310,8 @@ public static class Paths
     public static string Database => Path.Combine(Root, "meter.db");
     public static string Recordings => Path.Combine(Root, "recordings");
     public static string LogFile => Path.Combine(Root, "app.log");
+    /// <summary>Who I am on the game connection, written when the app closes and read once when it starts (<see cref="SessionHandoff"/>).</summary>
+    public static string Handoff => Path.Combine(Root, "handoff.json");
 
     /// <summary>
     /// First start under the new name: copies the settings and the records of the old folder (the packet recordings stay there: they are 300 MB at most and
