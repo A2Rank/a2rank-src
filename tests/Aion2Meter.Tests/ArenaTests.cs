@@ -63,7 +63,7 @@ public class ArenaTests
         Assert.Equal((10292u, (byte)2, "호현", "수호두부"), (parsed.MyEntity, parsed.State, parsed.FirstName, parsed.SecondName));
         var matcher = new KillMatcher();
         matcher.EnterWorld(10292, "호현", 1, 1019);
-        matcher.OnIdentity(new IdentityMessage(12900, "수호두부", 50, 1, 1006));   // the same race
+        matcher.OnIdentity(new IdentityMessage(12900, "수호두부", 50, 1, 1019));   // the same race and server (another server of my race is hostile since 2026-12-16)
         Assert.False(matcher.IsEnemy(12900));
         matcher.OnDuelStatus(parsed);
         Assert.True(matcher.IsEnemy(12900));
@@ -89,7 +89,7 @@ public class ArenaTests
     {
         var matcher = new KillMatcher();
         matcher.EnterWorld(10, "나", 1, 1019);
-        matcher.OnIdentity(new IdentityMessage(20, "상대", 50, 1, 1006));   // the same race as mine
+        matcher.OnIdentity(new IdentityMessage(20, "상대", 50, 1, 1019));   // the same race and server as mine
         Assert.False(matcher.IsEnemy(20));
         matcher.NoteArena();
         Assert.True(matcher.IsEnemy(20));

@@ -461,16 +461,40 @@ public sealed class Controller : IDisposable
     {
         long now = Environment.TickCount64;
         if (now - _menuCheckedAt < MenuCheckMs) return;
+        if (_menuLooking) return;   // (the last look is not done yet)
         _menuCheckedAt = now;
-        bool menu = false;
-        double score = double.NaN;
         if (Settings.HideOnGameMenu && WindowsAllowed && (_menuHidden || GameScreen.CursorShowing()))   // (while hidden, keep looking: over a game menu the game draws its own cursor and the system one counts as hidden)
         {
             RefreshGamePids();
             nint game = GameScreen.FrontWindowOf(_gamePids);
-            if (game != 0 && GameScreen.Picture(game, Core.CloseButtonMatch.Box) is { } picture)
-                menu = (score = Core.CloseButtonMatch.Score(picture.Gray, picture.Width, picture.Height, picture.WindowHeight)) >= Core.CloseButtonMatch.Threshold;
+            if (game != 0)
+            {
+                // The screen is read and matched off the window thread: in play it took 20 to 350 ms there (2026-12-16) and the meter windows stalled meanwhile.
+                _menuLooking = true;
+                var dispatcher = _overlay.Dispatcher;
+                Task.Run(() =>
+                {
+                    double score = double.NaN;
+                    try
+                    {
+                        if (GameScreen.Picture(game, Core.CloseButtonMatch.Box) is { } picture)
+                            score = Core.CloseButtonMatch.Score(picture.Gray, picture.Width, picture.Height, picture.WindowHeight);
+                    }
+                    catch (Exception e) { Log.Write("game menu: look failed, " + e.Message); }
+                    dispatcher.BeginInvoke(() => { _menuLooking = false; ApplyGameMenu(score); });
+                });
+                return;
+            }
         }
+        ApplyGameMenu(double.NaN);
+    }
+
+    private bool _menuLooking;
+
+    /// <summary>What the look at the game's corner found (<paramref name="score"/>; NaN when there was no look) decides whether the meter windows step aside.</summary>
+    private void ApplyGameMenu(double score)
+    {
+        bool menu = score >= Core.CloseButtonMatch.Threshold;
         _menuMisses = menu ? 0 : _menuMisses + 1;
         bool hide = menu || (_menuHidden && _menuMisses < 2);
         if (hide == _menuHidden)

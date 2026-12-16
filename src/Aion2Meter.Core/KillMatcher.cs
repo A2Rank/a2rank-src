@@ -173,8 +173,15 @@ public sealed class KillMatcher
             var named = _identities.FirstOrDefault(i => i.Value.Name == owner.Name);
             return named.Value is not null && IsEnemy(named.Key);
         }
-        return _identities.TryGetValue(entity, out var c) && c.Race is 1 or 2 && MyRace() is int mine && c.Race != mine;
+        return _identities.TryGetValue(entity, out var c) && Hostile(c.Race, c.Server);
     }
+
+    /// <summary>
+    /// A player of the other race, or of my race but another server: servers of the same race fight each other too (2026-12-16 21:03, 1018 against 1019).
+    /// Only my own server is on my side; an unknown race or server is not taken as hostile.
+    /// </summary>
+    private bool Hostile(int race, int server) =>
+        race is 1 or 2 && MyRace() is int mine && (race != mine || (server != 0 && SelfServer != 0 && server != SelfServer));
 
     public int? MyRace()
     {
@@ -194,6 +201,7 @@ public sealed class KillMatcher
         foreach (var p in _pending.Where(p => p.Victim == m.Entity).ToList())
         {
             _pending.Remove(p);
+            if (MyServer(m.Entity)) { _unmatched.Add(new UnmatchedGain(p.Delta, p.Time)); continue; }
             if (KillTarget(_identities[m.Entity], p.Delta, p.Time, p.Victim, p.Damage) is { } r) resolved.Add(r);
         }
         return resolved;
@@ -278,7 +286,7 @@ public sealed class KillMatcher
         if (matches.Count == 0)
         {
             // Unknown or stale self entity (restart / reconnect): my death arrives with the point loss.
-            var enemy = near.Where(d => mine is null || d.Death.KillerRace != mine).ToList();
+            var enemy = near.Where(d => mine is null || Hostile(d.Death.KillerRace, d.Death.KillerServer)).ToList();
             var same = enemy.Where(d => time - d.Time <= SameInstant).ToList();
             matches = same.Count == 1 ? same : enemy.Count == 1 ? enemy : [];
             if (matches.Count == 1) SelfEntity = matches[0].Death.Victim;
@@ -295,7 +303,8 @@ public sealed class KillMatcher
     {
         var candidates = near.Where(d => d.Death.Victim != SelfEntity
                                          && !_credited.Contains((d.Death.Victim, d.Time))
-                                         && (mine is null || d.Death.KillerRace == mine)).ToList();
+                                         && (mine is null || !Hostile(d.Death.KillerRace, d.Death.KillerServer))
+                                         && !MyServer(d.Death.Victim)).ToList();
         var same = candidates.Where(d => time - d.Time <= SameInstant).ToList();
         if (same.Count == 0) same = candidates.Where(d => time - d.Time <= SameInstantLoose).ToList();
         Seen chosen;
@@ -332,6 +341,11 @@ public sealed class KillMatcher
         if (_credited.Count > MaxCredited) _credited.RemoveFirst();
         return new KillRecord(KillKind.Monster, "", 0, 0, delta, time);
     }
+
+    // Someone of my own server is never my kill: in a fight between servers of the same race (2026-12-16 21:03, 1018 against 1019) the deaths of my
+    // server's people at the hands of the other server passed the race test and took the points of my real kills.
+    private bool MyServer(uint entity) =>
+        SelfServer != 0 && entity != SelfEntity && _identities.TryGetValue(entity, out var c) && c.Server == SelfServer;
 
     // By entity, or by name and server (the same name can exist on another server) until my entity is known.
     private bool IsMe(DeathMessage d) =>
