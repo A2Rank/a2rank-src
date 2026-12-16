@@ -266,6 +266,9 @@ public sealed class MeterSession
             case ItemCountMessage { Item: ItemCountMessage.AbyssPoints } m:
                 OnAbyss(token, m.Count, time, exact: m.Listed);
                 break;
+            case RewardMessage { Abyss: > 0 } m:
+                _reward = (m.Abyss, time);
+                break;
         }
     }
 
@@ -300,13 +303,17 @@ public sealed class MeterSession
     /// <summary>A line for the log when who I am was taken over from before a restart (or not).</summary>
     public event Action<string>? HandoffNote;
 
+    private (uint Amount, DateTimeOffset Time)? _reward;   // what the last box gave (RewardMessage), until its new total comes
+    private static readonly TimeSpan RewardWindow = TimeSpan.FromSeconds(2);
+
     private SessionHandoff? _handoff;
     private FlowKey? _selfFlow;   // the connection on which I became known (my entity number belongs to it)
 
     /// <summary>Who I am, to write when the app closes: my character on the game connection in use (null when not known).</summary>
     public SessionHandoff? Handoff(DateTimeOffset now) =>
         _selfFlow is { } flow && Matcher.SelfState() is { } me
-            ? new SessionHandoff(flow.Source, flow.SourcePort, flow.Destination, flow.DestinationPort, now, me.Entity, me.Name, me.Server, me.Race, me.Class, me.CharacterId)
+            ? new SessionHandoff(flow.Source, flow.SourcePort, flow.Destination, flow.DestinationPort, now, me.Entity, me.Name, me.Server, me.Race, me.Class, me.CharacterId,
+                Points.ActiveFlow == flow ? Points.Total : null, Abyss.ActiveFlow == flow ? Abyss.Total : _abyssListed?.Total)
             : null;
 
     /// <summary>Who I was before the app restarted: taken over at the first message of the same connection, while it is recent and I am not known yet.</summary>
@@ -322,7 +329,9 @@ public sealed class MeterSession
         Matcher.RestoreSelf(h.Entity, h.Name, h.Server, h.Race, h.Class, h.CharacterId);
         _selfFlow = token.Flow;
         SwitchCharacter(new CharacterKey(h.Server, h.Name), time);
-        HandoffNote?.Invoke($"handoff: {h.Name}/{h.Server} entity {h.Entity} taken over from before the restart ({(time - h.SavedAt).TotalSeconds:0} s)");
+        if (h.PointTotal is ulong points) Points.Resume(token, points, time);
+        if (h.AbyssTotal is ulong abyss) { Abyss.Resume(token, abyss, time); _abyssListed = (abyss, time); }
+        HandoffNote?.Invoke($"handoff: {h.Name}/{h.Server} entity {h.Entity} taken over from before the restart ({(time - h.SavedAt).TotalSeconds:0} s), rank points {h.PointTotal?.ToString() ?? "-"}, Abyss {h.AbyssTotal?.ToString() ?? "-"}");
         Changed?.Invoke();
     }
 
@@ -668,7 +677,11 @@ public sealed class MeterSession
         }
         if (Abyss.OnPoint(token, total, time, exact) is not { } update) return;
         if (update.Rebased) AbyssBuckets.Interrupt(time);
-        if (update.Delta > 0) SaveGains(_pairer.AddAbyss(update.Delta, time, total, RecordSize()));   // (a drop is a purchase: not counted)
+        // A box tells what it gave just before the new total: when the total before was not known (this total only became the baseline) its amount is the gain.
+        var reward = _reward is { } r && time - r.Time <= RewardWindow ? r.Amount : 0u;
+        _reward = null;
+        long delta = update.Delta == 0 && reward > 0 ? reward : update.Delta;
+        if (delta > 0) SaveGains(_pairer.AddAbyss(delta, time, total, RecordSize()));   // (a drop is a purchase: not counted)
         Changed?.Invoke();
     }
 
@@ -815,10 +828,11 @@ public sealed class MeterSession
     {
         foreach (var g in gains)
         {
-            // Only Abyss points that came with rank points are counted: those of a hunt. (A box, a mail or a refund gives Abyss points alone.)
-            if (g.RankTime is null) continue;
+            // Every gain counts, also the Abyss points that come alone (a box: 2026-12-16 the user asked for those); they have no zone and no kill.
+            // (A drop, a purchase, never gets here.)
             _store.AddAbyssGain(CharacterId, g);
             AbyssBuckets.Add(g.Amount, g.Time);
+            if (g.RankTime is null) continue;
             int i = _held.FindIndex(k => k.Time == g.RankTime && k.Delta == g.RankAmount);
             if (i >= 0)
             {

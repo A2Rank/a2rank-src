@@ -365,7 +365,7 @@
                         <StackPanel>
                             <TextBlock Text="메인창" Style="{StaticResource Section}" />
                             <CheckBox x:Name="OverlayCompact" Content="랭킹 포인트 미터만 표시 (메인창을 더블클릭해도 전환)" Click="OnChanged" />
-                            <CheckBox x:Name="ShowAbyss" Margin="0,4,0,0" Content="어비스 포인트 표시 (랭킹 포인트와 함께 오른 만큼만 집계)" Click="OnChanged" />
+                            <CheckBox x:Name="ShowAbyss" Margin="0,4,0,0" Content="어비스 포인트 표시 (사냥과 상자로 얻은 만큼 집계, 구매로 줄어든 것은 제외)" Click="OnChanged" />
                             <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,10,0,6" />
                             <TextBlock Text="목표 등수: 켜 둔 목표까지 남은 점수를 보여 줍니다. 게임의 랭킹 창(ALL, 내 직업 탭)을 한 번씩 열어 두세요." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,0,0,4" />
                             <DockPanel Margin="0,6,0,0">

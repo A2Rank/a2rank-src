@@ -17,6 +17,17 @@ public class AbyssTests
     }
 
     [Fact]
+    public void ABoxGivesTwoItemsAtOnce()
+    {
+        // 2026-12-16 13:23:26: a box gave 37,587 Abyss points (1,263,360 -> 1,300,947) and another currency in one update
+        var box = Convert.FromHexString("1b56020100b56b05000012000023337037d3d9130000000000010100000000000000000000000000310000010053f10200000e0000213370373873bf00000000000100000000000000000000000000310000");
+        Assert.Equal(new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_300_947), MessageParser.Parse(box));
+        // three items without the Abyss points: not them
+        var other = Convert.FromHexString("1b56030100d1eb050000160000213370373a41be000000000001000000000000000000000000000000090002005052020000110000795d8b0c0000000000000000015100000000000000000000000000090001001ac40200001300003733703760a504000000000001050000000000000000000000000a0000");
+        Assert.NotEqual(ItemCountMessage.AbyssPoints, Assert.IsType<ItemCountMessage>(MessageParser.Parse(other)).Item);
+    }
+
+    [Fact]
     public void The_count_is_found_in_the_list_of_items()
     {
         // two items of the list: another one, then the Abyss points (345,413)
@@ -42,9 +53,9 @@ public class AbyssTests
         Total(1_000_100, 3);   // +72
         Total(990_100, 4, hunt: false);     // bought something: -10,000, not counted
         Total(990_120, 5);     // +20
-        Total(990_620, 7, hunt: false);     // +500 with no rank points (a box): not counted
+        Total(990_620, 7, hunt: false);     // +500 with no rank points (a box): counted too
         s.Handle(new MessageEvent(Token, T0.AddSeconds(30), new PointMessage(rank)));   // (any later message)
-        Assert.Equal(120, s.AbyssBuckets.Current!.Gain);
+        Assert.Equal(620, s.AbyssBuckets.Current!.Gain);
         Assert.Equal(0, s.AbyssBuckets.Current.Loss);
         Assert.Equal(990_620UL, s.Abyss.Total);
     }
@@ -286,5 +297,21 @@ public class AbyssTests
         Feed(new EnterWorldMessage(13313, "방귀", 1019), 30);
         Feed(new ItemCountMessage(ItemCountMessage.AbyssPoints, 345_028, Listed: true), 31);   // its list again (a map change): nothing gained
         Assert.Equal(28, s.AbyssBuckets.Current!.Gain);
+    }
+
+    [Fact]
+    public void A_box_counts_even_without_a_total_before()
+    {
+        // 2026-12-16 13:38:52: a box gave 38,067 Abyss points; the app did not know the total before (no list since it started)
+        var reward = Convert.FromHexString("3ae31950000019047644dd6a944600f8a6c50223337037b394000021337037c0ff0000");
+        Assert.Equal(new RewardMessage(38_067), MessageParser.Parse(reward));
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
+        s.Handle(new MessageEvent(Token, T0.AddSeconds(1), MessageParser.Parse(reward)!));
+        s.Handle(new MessageEvent(Token, T0.AddSeconds(1.05), new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_339_014)));
+        s.Handle(new MessageEvent(Token, T0.AddSeconds(5), new ItemCountMessage(ItemCountMessage.AbyssPoints, 1_368_339)));   // the next box, now against the total before: +29,325
+        s.Handle(new MessageEvent(Token, T0.AddSeconds(10), new PointMessage(1)));   // (any later message)
+        Assert.Equal(38_067 + 29_325, s.AbyssBuckets.Current!.Gain);
     }
 }

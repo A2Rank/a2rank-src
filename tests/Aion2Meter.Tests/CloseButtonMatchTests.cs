@@ -5,7 +5,7 @@ namespace Aion2Meter.Tests;
 public class CloseButtonMatchTests
 {
     /// <summary>A box as the app pictures it, at a window 1600 high: a busy background (stripes and noise), with or without a thin white X 30 px wide.</summary>
-    private static (byte[] Gray, int Width, int Height) Corner(bool withX, int windowWidth = 3840, int windowHeight = 1600)
+    private static (byte[] Gray, int Width, int Height) Corner(bool withX, int windowWidth = 3840, int windowHeight = 1600, double ui = 1)
     {
         var (bx, by, w, h) = CloseButtonMatch.Box(windowWidth, windowHeight);
         double k = windowHeight / 1600.0;
@@ -17,13 +17,14 @@ public class CloseButtonMatchTests
         if (withX)
         {
             // the X's centre: 55 px from the right edge and 58 px from the top, in window pixels
-            double cx = windowWidth - 55 * k - bx, cy = 58 * k - by, half = 15 * k;
+            // (the game's interface scale ui makes it bigger and moves it away from the corner)
+            double cx = windowWidth - 55 * k * ui - bx, cy = 58 * k * ui - by, half = 15 * k * ui;
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
                     double dx = x - cx, dy = y - cy;
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) > half) continue;
-                    if (Math.Min(Math.Abs(dx - dy), Math.Abs(dx + dy)) / Math.Sqrt(2) <= 1.6 * k) gray[y * w + x] = 230;
+                    if (Math.Min(Math.Abs(dx - dy), Math.Abs(dx + dy)) / Math.Sqrt(2) <= 1.6 * k * ui) gray[y * w + x] = 230;
                 }
         }
         return (gray, w, h);
@@ -57,6 +58,15 @@ public class CloseButtonMatchTests
     public void BoxSitsInTheTopRightCorner()
     {
         var (x, y, w, h) = CloseButtonMatch.Box(3840, 1600);
-        Assert.Equal((3745, 20, 75, 80), (x, y, w, h));
+        Assert.Equal((3705, 12, 123, 123), (x, y, w, h));
+    }
+
+    [Theory]
+    [InlineData(0.8)]
+    [InlineData(1.3)]
+    public void FollowsTheInterfaceScale(double ui)
+    {
+        var (gray, w, h) = Corner(withX: true, ui: ui);
+        Assert.True(CloseButtonMatch.Score(gray, w, h, 1600) >= CloseButtonMatch.Threshold);
     }
 }

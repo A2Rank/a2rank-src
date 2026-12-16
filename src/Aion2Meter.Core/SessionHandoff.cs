@@ -4,14 +4,15 @@ using Aion2Meter.Protocol;
 namespace Aion2Meter.Core;
 
 /// <summary>
-/// Who I am (the game tells it only when I enter the world), written when the app closes and read when it starts again:
-/// after an update or a restart the app knows my character at once instead of waiting for the next zone move.
+/// Who I am and my rank and Abyss point totals (the game tells them only when I enter the world), written when the app closes and read when it starts again:
+/// after an update or a restart the app knows my character at once and counts the next change of either total in full, instead of waiting for the next zone move.
 /// Used only for the very game connection it was written for (<see cref="Flow"/>) and only within <see cref="MaxAge"/>.
 /// </summary>
 public sealed record SessionHandoff(
     string Source, int SourcePort, string Destination, int DestinationPort,
     DateTimeOffset SavedAt,
-    uint Entity, string Name, int Server, int Race, int Class, uint CharacterId)
+    uint Entity, string Name, int Server, int Race, int Class, uint CharacterId,
+    ulong? PointTotal = null, ulong? AbyssTotal = null)
 {
     /// <summary>An older hand-off is not used.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(10);

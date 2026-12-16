@@ -51,6 +51,21 @@ public sealed class PointTracker
     /// <param name="remembered">The new character's last known total, as in <see cref="Start"/>.</param>
     public void Reset(ulong? remembered = null) => Seed(remembered);
 
+    /// <summary>
+    /// The total as it was on this very connection a moment ago (handed over by the previous run of the app): the next total of the connection is counted
+    /// against it in full, as if the app had never stopped.
+    /// </summary>
+    public void Resume(StreamToken token, ulong total, DateTimeOffset time)
+    {
+        if (!Measuring) { Seed(total); return; }
+        _last = total;
+        _seeded = true;
+        _lastTime = time;
+        _active = token;
+        _activeSeen = time;
+        _activeLost = false;
+    }
+
     private void Seed(ulong? remembered)
     {
         _last = remembered;

@@ -13,7 +13,9 @@ public class SessionHandoffTests
     {
         using var store = new MeterStore(":memory:");
         var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0);
+        s.Start(T0);
         s.Handle(new MessageEvent(Game, T0, new EnterWorldMessage(5123, "호현", 1019, Points: 1000)));
+        s.Handle(new MessageEvent(Game, T0.AddSeconds(0.5), new ItemCountMessage(ItemCountMessage.AbyssPoints, 500_000, Listed: true)));
         s.Handle(new MessageEvent(Game, T0.AddSeconds(1), new PointMessage(1010)));
         var handoff = s.Handoff(T0.AddSeconds(2));
         Assert.NotNull(handoff);
@@ -68,5 +70,24 @@ public class SessionHandoffTests
         s.OfferHandoff(handoff);
         s.Handle(new MessageEvent(Game, T0.AddMinutes(20), new PointMessage(1010)));
         Assert.Null(s.Matcher.SelfEntity);
+    }
+
+    [Fact]
+    public void TheTotalsGoOnWhereTheyWere()
+    {
+        var handoff = Written();
+        Assert.Equal(1010UL, handoff.PointTotal);
+        Assert.Equal(500_000UL, handoff.AbyssTotal);
+        using var store = new MeterStore(":memory:");
+        var s = new MeterSession(store, ResetMode.OnTheHour, 3, T0.AddSeconds(30));
+        s.Start(T0.AddSeconds(30));
+        s.OfferHandoff(handoff);
+        // the first change after the restart counts in full, even a big one (more than a remembered total may differ)
+        s.Handle(new MessageEvent(Game, T0.AddSeconds(31), new PointMessage(1010 + 40_000)));
+        Assert.Equal(40_000, s.Buckets.Current!.Gain);
+        Assert.Equal(1010UL + 40_000, s.Points.Total);
+        s.Handle(new MessageEvent(Game, T0.AddSeconds(32), new ItemCountMessage(ItemCountMessage.AbyssPoints, 537_587)));
+        Assert.Equal(537_587UL, s.Abyss.Total);
+        Assert.Equal(Game.Flow, s.Abyss.ActiveFlow);   // went on from the handed over total, not a new baseline
     }
 }

@@ -77,4 +77,12 @@ public class CooldownBoardTests
         board.Observe(new SkillCastMessage(18240040), T0.AddSeconds(1), 41.8);
         Assert.Equal(90 * (1 - 0.418), board.Snapshot(T0, 0).Single(c => c.Name == "차단의 권능").Total, 3);
     }
+
+    [Fact]
+    public void MyCastHasANewNumberSinceTheUpdate()
+    {
+        // 2026-12-16 13:44:11 (after that day's update): 59 CC instead of 01 38, the same bytes
+        Assert.Equal(new SkillCastMessage(14_020_240), MessageParser.Parse(Convert.FromHexString("59cc00000090eed500")));
+        Assert.Equal(new SkillCastMessage(14_020_240), MessageParser.Parse(Convert.FromHexString("013800000090eed500")));
+    }
 }

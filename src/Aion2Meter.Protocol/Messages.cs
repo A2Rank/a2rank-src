@@ -19,6 +19,12 @@ public sealed record ItemCountMessage(uint Item, uint Count, bool Listed = false
     public const uint AbyssPoints = 0x37703323;
 }
 
+/// <summary>
+/// 3A E3: what a box gave (2026-12-16: the Abyss points and 키나, each as item number and amount, at bytes 19 and 27); <see cref="Abyss"/> is 0 when it gave none.
+/// The new totals follow about 50 ms later (1B 56); this tells the amount even when the total before is not known.
+/// </summary>
+public sealed record RewardMessage(uint Abyss) : GameMessage;
+
 /// <summary>04 8D: a death seen nearby. Name/guild/race/server are the killer's.</summary>
 public sealed record DeathMessage(uint Victim, uint Killer, ushort KillerServer, string KillerName, int KillerRace, bool Pvp) : GameMessage;
 
@@ -135,7 +141,7 @@ public sealed record EffectEndedMessage(uint Target, IReadOnlyList<(uint Handle,
 /// <summary>3A 92 (party marks, 징표): mark number 1..10 (10 is the one shown as 0) is put on an entity with its name (a player or an NPC such as 세공 제작대); entity 0 and no name: the mark is taken off (docs/PROTOCOL.md). 2026-12-05 recording: [00][number][u32 entity][name length][name UTF-8]; a mark moved to another target comes as the new one plus a clearing message for the old number.</summary>
 public sealed record MarkMessage(int Number, uint Entity, string Name) : GameMessage;
 
-/// <summary>01 38 (I used a skill): 00 00 00 and the skill id (u32); the use of 소환 부활 (17390040) comes as 1B 38 00 00 and the id instead, with no 01 38 (2026-12-07). Others use of skills does not come this way.</summary>
+/// <summary>01 38 (I used a skill; 59 CC since the update of 2026-12-16, the same bytes): 00 00 00 and the skill id (u32); the use of 소환 부활 (17390040) comes as 1B 38 00 00 and the id instead, with no 01 38 (2026-12-07). Others use of skills does not come this way.</summary>
 public sealed record SkillCastMessage(uint SkillId) : GameMessage;
 
 /// <summary>1C 38: an entity starts a skill that has a cast time (2026-12-07: 소환 부활 17390040, mine and of others): the entity (varint), 01, the skill id (u32), the skill level, 00, the entity again.</summary>
@@ -198,7 +204,7 @@ public static class MessageParser
 {
     /// <summary>Second opcode bytes seen on this connection; used to validate stream synchronization.</summary>
     public static readonly IReadOnlySet<byte> KnownSecondBytes =
-        new HashSet<byte> { 0x36, 0x37, 0x38, 0x40, 0x43, 0x56, 0x61, 0x8A, 0x8D, 0x90, 0xE2, 0xE3, 0xFF };
+        new HashSet<byte> { 0x36, 0x37, 0x38, 0x40, 0x43, 0x56, 0x61, 0x8A, 0x8D, 0x90, 0xCC, 0xE2, 0xE3, 0xFF };
 
     /// <summary>Parses a message this project uses; null for other or malformed messages.</summary>
     public static GameMessage? Parse(ReadOnlySpan<byte> m)
@@ -239,12 +245,13 @@ public static class MessageParser
                 (0x21, 0x38) => ParseCastCanceled(m),
                 (0x13, 0x38) => ParseSkillLevelUp(m),
                 (0x4A, 0x36) => ParseStatChange(m),
-                (0x01, 0x38) => m.Length == 9 && m[2] == 0 && m[3] == 0 && m[4] == 0 ? new SkillCastMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[5..])) : null,
+                (0x01, 0x38) or (0x59, 0xCC) => m.Length == 9 && m[2] == 0 && m[3] == 0 && m[4] == 0 ? new SkillCastMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[5..])) : null,   // (59 CC since 2026-12-16)
                 (0x1F, 0x92) => m.Length == 3 ? new PartyEndedMessage(m[2]) : null,
                 (0x13, 0x92) => m.Length == 4 ? new PartyDisbandedMessage() : null,
                 (0x08, 0x92) => ParsePartyJoin(m),
                 (0x01, 0x91) => ParseFieldBoss(m),
                 (0x07, 0xE3) => ParseEventSchedule(m),
+                (0x3A, 0xE3) => ParseReward(m),
                 _ => null,
             };
         }
@@ -313,8 +320,22 @@ public static class MessageParser
             shift += 7;
             if ((m[p] & 0x80) == 0) { p++; break; }
         }
-        return count > 4 ? ParseItemList(m) : null;   // (a few items at once are not read: only the single item and the whole list are known)
+        if (count > 4) return ParseItemList(m);
+        // A few items at once (a box gives its rewards in one update: 2026-12-16 13:23:26, Abyss points and another currency):
+        // the same 40 byte entries one after another; the Abyss points when they are among them, else the first.
+        ItemCountMessage? first = null;
+        for (int e = 3; count >= 2 && e + 18 <= m.Length; e += ItemEntry)
+        {
+            if (m[e] != 1 || m[e + 1] != 0) break;
+            var entry = new ItemCountMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[(e + 10)..]), BinaryPrimitives.ReadUInt32LittleEndian(m[(e + 14)..]));
+            if (entry.Item == ItemCountMessage.AbyssPoints) return entry;
+            first ??= entry;
+        }
+        return first;
     }
+
+    /// <summary>The length of one item in an item update (1b 56): 01 00, 8 bytes, the item number, the count, ...</summary>
+    private const int ItemEntry = 40;
 
     /// <summary>11 56 (the items I carry, several KB): only the Abyss points are looked for, as the item number followed by the count.</summary>
     private static ItemCountMessage? ParseItemList(ReadOnlySpan<byte> m)
@@ -325,6 +346,15 @@ public static class MessageParser
             if (m[i - 1] == 0 && m[i..].StartsWith(item))
                 return new ItemCountMessage(ItemCountMessage.AbyssPoints, BinaryPrimitives.ReadUInt32LittleEndian(m[(i + 4)..]), Listed: true);
         return null;
+    }
+
+    private static RewardMessage? ParseReward(ReadOnlySpan<byte> m)
+    {
+        if (m.Length < 27) return null;
+        for (int i = 19; i + 8 <= m.Length; i += 8)
+            if (BinaryPrimitives.ReadUInt32LittleEndian(m[i..]) == ItemCountMessage.AbyssPoints)
+                return new RewardMessage(BinaryPrimitives.ReadUInt32LittleEndian(m[(i + 4)..]));
+        return BinaryPrimitives.ReadUInt32LittleEndian(m[19..]) >> 8 == 0x377033 ? new RewardMessage(0) : null;   // (a reward of other currencies only)
     }
 
     private static PointMessage? ParsePoint(ReadOnlySpan<byte> m) =>

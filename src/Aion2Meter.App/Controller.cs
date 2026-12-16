@@ -454,7 +454,7 @@ public sealed class Controller : IDisposable
     private const int MenuCheckMs = 250;
 
     /// <summary>
-    /// Four times a second while the game is in front with its cursor shown: looks for the close button of a game menu in the top right corner of the game window.
+    /// Four times a second while the game is in front with its cursor shown (or the windows are hidden for a menu): looks for the close button of a game menu in the top right corner of the game window.
     /// Hides at the first sight, shows again after two checks without it (a half second), so that a moving picture does not make the windows blink.
     /// </summary>
     private void CheckGameMenu()
@@ -464,7 +464,7 @@ public sealed class Controller : IDisposable
         _menuCheckedAt = now;
         bool menu = false;
         double score = double.NaN;
-        if (Settings.HideOnGameMenu && WindowsAllowed && GameScreen.CursorShowing())
+        if (Settings.HideOnGameMenu && WindowsAllowed && (_menuHidden || GameScreen.CursorShowing()))   // (while hidden, keep looking: over a game menu the game draws its own cursor and the system one counts as hidden)
         {
             RefreshGamePids();
             nint game = GameScreen.FrontWindowOf(_gamePids);
