@@ -1,4 +1,5 @@
 using Aion2Meter.Core;
+using Aion2Meter.Protocol;
 using Xunit;
 
 namespace Aion2Meter.Tests;
@@ -15,6 +16,29 @@ public class NearbyTrackerTests
         t.Identity(5, "가나", 1019, T0);
         Assert.Equal([("가나", 1019)], t.Present(T0.AddSeconds(19), Window, (_, _) => true));
         Assert.Empty(t.Present(T0.AddSeconds(21), Window, (_, _) => true));
+    }
+
+    [Fact]
+    public void A_player_who_left_my_view_stays_five_seconds_then_is_gone_until_named_again()
+    {
+        var t = new NearbyTracker();
+        t.Identity(5, "가나", 1019, T0);
+        t.Gone(5, T0.AddSeconds(1));
+        t.Touch(5, T0.AddSeconds(2));   // (a late hit from out of view does not keep them)
+        Assert.Single(t.Present(T0.AddSeconds(6), Window, (_, _) => true));
+        Assert.Empty(t.Present(T0.AddSeconds(7), Window, (_, _) => true));
+        t.Touch(5, T0.AddSeconds(8));
+        Assert.Empty(t.Present(T0.AddSeconds(9), Window, (_, _) => true));
+        t.Identity(5, "가나", 1019, T0.AddSeconds(10));
+        Assert.Single(t.Present(T0.AddSeconds(11), Window, (_, _) => true));
+    }
+
+    [Fact]
+    public void The_left_view_message_reads()   // (47 36 from the 2026-12-16 recording)
+    {
+        Assert.Equal(new EntityGoneMessage(13747, 0x04), MessageParser.Parse(Convert.FromHexString("4736B36B044F")));
+        Assert.Equal(new EntityGoneMessage(34, 0x01), MessageParser.Parse(Convert.FromHexString("4736220100")));
+        Assert.Null(MessageParser.Parse(Convert.FromHexString("4736B36B04")));
     }
 
     [Fact]

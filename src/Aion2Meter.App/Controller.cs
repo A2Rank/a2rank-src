@@ -1322,6 +1322,7 @@ public sealed class Controller : IDisposable
             case DamageMessage damage: _nearby.Touch(damage.Source, time); break;
             case PeriodicMessage periodic: _nearby.Touch(periodic.Source, time); break;
             case OtherCastMessage cast: _nearby.Touch(cast.Entity, time); break;
+            case EntityGoneMessage gone: _nearby.Gone(gone.Entity, time); break;
         }
     }
 
@@ -1429,6 +1430,7 @@ public sealed class Controller : IDisposable
             try
             {
                 Session.Handle(e);
+                if (Settings.NearbyVictimBoard && e is MessageEvent { Message: var nearbyMessage }) ObserveNearby(nearbyMessage, e.Time);   // (who is in my view, for the names of the players I killed often)
                 if (e is MessageEvent { Message: var arenaMessage }) AutoArenaInfo(arenaMessage);
                 if (e is MessageEvent { Message: PartyEndedMessage ended }) Log.Write($"party ended: reason {ended.Reason}");
                 if (e is MessageEvent { Message: StatsMessage or StatChangeMessage } statEvent && _reduction.Observe(statEvent.Message, Session.Matcher.SelfEntity ?? 0)) {

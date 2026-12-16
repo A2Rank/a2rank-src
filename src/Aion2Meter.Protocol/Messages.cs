@@ -171,6 +171,12 @@ public sealed record PartyEndedMessage(byte Reason) : GameMessage;
 /// </summary>
 public sealed record SpawnMessage(uint Entity, string Owner, uint Template = 0, uint OwnerEntity = 0) : GameMessage;
 
+/// <summary>
+/// 47 36 + varint entity + two bytes: the entity left my view (01 00 usually; 04 4F a few seconds after a death, other values rarely). After it nothing more about the
+/// entity comes until its identity comes again when it is back in view (2026-12-15 and 12-16 recordings: 83% of these are the last word on the player). docs/PROTOCOL.md.
+/// </summary>
+public sealed record EntityGoneMessage(uint Entity, byte Reason) : GameMessage;
+
 /// <summary>0B 94: a duel (결투) ended: who won and who lost, by entity number and name (docs/PROTOCOL.md §3.8). 4 of 4 results of a recording matched.</summary>
 /// <summary>28 E3: the end of a match in the 고독의 투기장 (1 against 1, best of 3 rounds; docs/PROTOCOL.md): my character id and the rounds I won and lost (3-0 / 0-3 in the two recordings).</summary>
 /// <summary>25 E3 (18 bytes): a round of the 고독의 투기장 ended: the character id (u32) of the winner, u16 0, u16 server, then the loser's the same way (the id of the one I fought is in his identity message).</summary>
@@ -234,6 +240,7 @@ public static class MessageParser
                 (0x25, 0xE3) => ParseArenaRound(m),
                 (0x26, 0xE3) => new ArenaPresenceMessage(),
                 (0x41, 0x36) => ParseSpawn(m),
+                (0x47, 0x36) => ParseEntityGone(m),
                 (0x05, 0x38) => ParsePeriodic(m),
                 (0x2A, 0x38) => ParseEffectApplied(m),
                 (0x2C, 0x38) => ParseEffectEnded(m),
@@ -753,6 +760,13 @@ public static class MessageParser
 
     // 41 36: entity varint, `5f` and three more bytes, then either `01 <length> <owner name>` (a summon of a player: 5f 00 00 00 01 06 ec9584eb9dbc = 아라) or a single `00`
     // (the elemental spirits: 5f 10 00 00 00), then what it is as a u32 (cb 90 2c 00 = 신성한 기운, fe 8e 2c 00 = 고대의 정령).
+    private static EntityGoneMessage? ParseEntityGone(ReadOnlySpan<byte> m)
+    {
+        var r = new ByteReader(m, 2);
+        uint entity = r.Varint();
+        return entity != 0 && r.Position + 2 == m.Length ? new EntityGoneMessage(entity, m[r.Position]) : null;
+    }
+
     private static SpawnMessage? ParseSpawn(ReadOnlySpan<byte> m)
     {
         var r = new ByteReader(m, 2);

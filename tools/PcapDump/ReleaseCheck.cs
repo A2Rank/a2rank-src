@@ -70,6 +70,7 @@ static class ReleaseCheck
                     case DamageMessage d: nearby.Touch(d.Source, e.Time); break;
                     case PeriodicMessage p: nearby.Touch(p.Source, e.Time); break;
                     case OtherCastMessage c: nearby.Touch(c.Entity, e.Time); break;
+                    case EntityGoneMessage g: nearby.Gone(g.Entity, e.Time); break;
                 }
                 if (m is PartyDisbandedMessage or PartyEndedMessage)
                 {
